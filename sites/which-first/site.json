@@ -1,0 +1,26 @@
+{
+  "kind": "hub",
+  "brand": "Which First?",
+  "network": "which_first",
+  "frontAgent": "which_first_guide",
+  "primary": "#5b3aa6",
+  "description": "Ask which paperwork to do first, why you are stuck, and what each office accepts instead.",
+  "sampleQueries": [
+    "What should I do first?",
+    "Why am I going in circles between the bank, the utility and the landlord?",
+    "I also have a guarantor letter. Update my checklist.",
+    "Ask Palm Bank what it accepts instead of a utility bill.",
+    "Which visa do I need?"
+  ],
+  "goals": [
+    "bank_account_confirmation",
+    "utility_bill",
+    "signed_tenancy_agreement"
+  ],
+  "partners": [
+    "palm-bank",
+    "brightgrid",
+    "harbour-lettings"
+  ],
+  "cannot": "give legal, visa, tax or financial advice, check whether a document is genuine, store documents, contact real companies, or change an office's rules"
+}

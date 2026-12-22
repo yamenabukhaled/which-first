@@ -1,0 +1,249 @@
+// Drives the four running sites in real Chrome, as a visitor would.
+// Start the sites first (npm start), then: npm run e2e
+//
+// Part 1 uses no AI at all. Part 2 runs the real agent networks across two origins, with a
+// small scripted model in place of a paid one. So it proves the wiring, the consent card
+// and the windows, not how well a real model follows the instructions.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const origins = JSON.parse(await readFile(new URL("../sites.config.json", import.meta.url), "utf8")).local;
+const HUB = origins["which-first"];
+const BANK = origins["palm-bank"];
+const FAKE_KEY = "test-key-not-real-1234567890";
+const chromePath = [
+  process.env.CHROME,
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+].find((file) => file && existsSync(file));
+if (!chromePath) throw new Error("Chrome was not found. Set the CHROME variable to its path.");
+
+// ---- a tiny Chrome DevTools Protocol client
+class Tab {
+  static async open(target) {
+    const tab = new Tab();
+    tab.url = target.url;
+    tab.requests = [];
+    tab.errors = [];
+    tab.waiting = new Map();
+    tab.next = 0;
+    tab.socket = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => { tab.socket.onopen = resolve; tab.socket.onerror = reject; });
+    tab.socket.onmessage = ({ data }) => {
+      const message = JSON.parse(data);
+      if (message.id) {
+        tab.waiting.get(message.id)?.(message);
+        tab.waiting.delete(message.id);
+      } else if (message.method === "Network.requestWillBeSent") tab.requests.push(message.params.request);
+      else if (message.method === "Runtime.exceptionThrown") tab.errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
+    };
+    await Promise.all(["Network.enable", "Runtime.enable", "Page.enable"].map((method) => tab.send(method)));
+    return tab;
+  }
+
+  send(method, params = {}) {
+    this.next += 1;
+    const id = this.next;
+    this.socket.send(JSON.stringify({ id, method, params }));
+    return new Promise((resolve, reject) => {
+      this.waiting.set(id, (message) => (message.error ? reject(new Error(message.error.message)) : resolve(message.result)));
+    });
+  }
+
+  async run(expression) {
+    const { result, exceptionDetails } = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
+    return result.value;
+  }
+
+  async until(expression, label = expression) {
+    const end = Date.now() + 20000;
+    while (Date.now() < end) {
+      if (await this.run(expression).catch(() => false)) return;
+      await sleep(50);
+    }
+    throw new Error(`Timed out waiting for: ${label}\n${await this.run("document.body.innerText.slice(-1500)").catch(() => "")}`);
+  }
+
+  /** Click with a real mouse event, so the browser counts it as the visitor's own. */
+  async click(find) {
+    await this.until(`!!(${find})`);
+    const point = await this.run(`(() => { const e = ${find}; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await this.send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+    }
+  }
+}
+
+const button = (text, scope = "document") => `[...${scope}.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(text)})`;
+
+async function targets(port) {
+  return (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter((target) => target.type === "page");
+}
+
+async function partnerWindow(port, origin) {
+  const end = Date.now() + 15000;
+  while (Date.now() < end) {
+    const target = (await targets(port)).find((item) => item.url.startsWith(`${origin}/bridge/`));
+    if (target) {
+      const tab = await Tab.open(target);
+      await tab.until(`!!document.querySelector("main h1")`, "the partner's confirmation window");
+      return tab;
+    }
+    await sleep(50);
+  }
+  throw new Error(`No window opened at ${origin}.`);
+}
+
+// ---- the scripted model: decides from the agent's instructions and its last tool result
+function scriptedReply({ messages, tools = [] }) {
+  const system = String(messages.find((message) => message.role === "system")?.content);
+  const results = messages.filter((message) => message.role === "tool");
+  const call = (name, args) => {
+    assert.ok(tools.some((tool) => tool.function.name === name), `${name} was not offered. Offered: ${tools.map((tool) => tool.function.name)}`);
+    return { call: { name, args } };
+  };
+  if (system.includes("on the Palm Bank website")) {
+    if (!results.length) return call("website_confirm_service", { service_id: "open_account", documents: ["photo_id", "temporary_stay_letter"] });
+    return { text: `Bank result: ${results.at(-1).content}` };
+  }
+  if (system.includes("You contact partner offices")) {
+    if (!results.length) return call("palm_bank", { request: "Please confirm open_account. Documents: photo_id, temporary_stay_letter." });
+    return { text: `Desk result: ${results.at(-1).content}` };
+  }
+  if (results.length === 0) return call("website_get_plan", {});
+  if (results.length === 1) return call("exception_desk", { request: "Palm Bank: confirm open_account with photo_id, temporary_stay_letter." });
+  if (results.length === 2) return call("website_update_checklist", { add: ["bank_account_confirmation", "iban_letter"] });
+  return { text: `All finished. ${/PB-[A-Z2-9]{6}/.exec(results[1].content)?.[0]}` };
+}
+
+const modelRequests = [];
+const model = http.createServer((request, response) => {
+  const headers = { "Access-Control-Allow-Origin": HUB, "Access-Control-Allow-Headers": "authorization, content-type", "Access-Control-Allow-Private-Network": "true" };
+  if (request.method !== "POST") {
+    response.writeHead(request.method === "OPTIONS" ? 204 : 404, headers).end();
+    return;
+  }
+  let body = "";
+  request.on("data", (chunk) => { body += chunk; });
+  request.on("end", () => {
+    let delta;
+    try {
+      const parsed = JSON.parse(body);
+      modelRequests.push({ key: request.headers.authorization, body });
+      const reply = scriptedReply(parsed);
+      delta = reply.call
+        ? { tool_calls: [{ index: 0, id: `call_${modelRequests.length}`, type: "function", function: { name: reply.call.name, arguments: JSON.stringify(reply.call.args) } }] }
+        : { content: reply.text };
+    } catch (error) {
+      console.error("Scripted model:", error.message);
+      delta = { content: `SCRIPT ERROR ${error.message}` };
+    }
+    response.writeHead(200, { ...headers, "Content-Type": "text/event-stream" });
+    const chunk = (part, reason = null) => response.write(`data: ${JSON.stringify({ id: "x", model: "scripted", choices: [{ index: 0, delta: part, finish_reason: reason }] })}\n\n`);
+    chunk({ role: "assistant", ...delta });
+    chunk({}, delta.tool_calls ? "tool_calls" : "stop");
+    response.end("data: [DONE]\n\n");
+  });
+});
+await new Promise((resolve) => model.listen(0, "127.0.0.1", resolve));
+const router = `http://127.0.0.1:${model.address().port}/v1`;
+
+const profile = await mkdtemp(path.join(os.tmpdir(), "which-first-e2e-"));
+const chrome = spawn(chromePath, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--window-size=1200,900", `${HUB}/`]);
+try {
+  let port;
+  for (let i = 0; i < 200 && !port; i += 1) {
+    port = await readFile(path.join(profile, "DevToolsActivePort"), "utf8").then((text) => text.split("\n")[0]).catch(() => null);
+    if (!port) await sleep(50);
+  }
+  let target;
+  for (let i = 0; i < 200 && !target; i += 1) {
+    target = (await targets(port).catch(() => [])).find((item) => item.url.startsWith(HUB));
+    if (!target) await sleep(50);
+  }
+  const hub = await Tab.open(target);
+  await hub.send("Page.reload");
+  await hub.until(`document.querySelector("#assistant-status").textContent.includes("needs your AI provider key")`);
+  const toPartners = () => hub.requests.filter((request) => Object.values(origins).slice(1).some((origin) => request.url.startsWith(`${origin}/`)));
+  assert.equal(toPartners().length, 0, "A partner was contacted before the visitor agreed.");
+
+  // ---- Part 1: no AI
+  await hub.click(`document.querySelector("#load")`);
+  await hub.until(`!document.querySelector("#workspace").hidden`);
+  assert.match(await hub.run(`document.querySelector("#plan-status").textContent`), /Still blocked/);
+  await hub.click(`document.querySelector("#doc-photo_id")`);
+  await hub.click(`document.querySelector("#doc-temporary_stay_letter")`);
+
+  await hub.click(button("Confirm at Palm Bank"));
+  let popup = await partnerWindow(port, BANK);
+  assert.match(await popup.run("document.body.innerText"), /Temporary stay letter, instead of Utility bill/);
+  await popup.click(button("Cancel"));
+  await hub.until(`document.querySelector("#step-message").textContent.includes("Nothing was confirmed")`);
+  assert.equal(await hub.run(`document.querySelector("#doc-bank_account_confirmation").checked`), false);
+  console.log("ok  cancelling in the partner's window changes nothing");
+
+  for (const [name, origin] of [["Palm Bank", BANK], ["Harbour Lettings", origins["harbour-lettings"]], ["BrightGrid Utilities", origins.brightgrid]]) {
+    await hub.click(button(`Confirm at ${name}`));
+    popup = await partnerWindow(port, origin);
+    await popup.click(button("Confirm"));
+    await hub.until(`document.querySelector("#step-message").textContent.startsWith(${JSON.stringify(`${name} confirmed`)})`);
+  }
+  assert.match(await hub.run(`document.querySelector("#plan-status").textContent`), /already have everything/);
+  console.log("ok  three confirmations on three origins finish the plan, with no AI");
+
+  // ---- Part 2: agents across origins
+  await hub.run(`localStorage.setItem("which-first.checklist.v1", '["photo_id","temporary_stay_letter"]'); document.querySelector("details.ns-settings")?.setAttribute("open", "")`);
+  await hub.send("Page.reload");
+  await hub.until(`document.querySelector("#workspace").hidden && document.querySelector("#assistant-status").textContent.includes("needs your AI provider key")`);
+  await hub.click(`document.querySelector("#load")`);
+  await hub.until(`!document.querySelector("#workspace").hidden`);
+  await hub.run(`(() => {
+    const type = (id, value) => { const e = document.querySelector(id); e.value = value; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); };
+    type("#ns-router", ${JSON.stringify(router)}); type("#ns-model", "scripted"); type("#ns-key", ${JSON.stringify(FAKE_KEY)});
+    document.querySelector("#ns-apply").click();
+  })()`);
+  await sleep(500);
+  await hub.until(`document.querySelector("#assistant-status").textContent.includes("connected")`, "the assistant to accept the stand-in key");
+  if (await hub.run(`document.querySelector("#workspace").hidden`)) {
+    await hub.click(`document.querySelector("#load")`);
+    await hub.until(`!document.querySelector("#workspace").hidden`);
+  }
+  const before = toPartners().length;
+  await hub.run(`document.querySelector("#ns-input").value = "Please open the bank account for me."`);
+  await hub.click(`document.querySelector("#ns-send")`);
+  await hub.until(`!!document.querySelector(".ns-consent-actions")`, "the consent card");
+  assert.equal(toPartners().length, before, "The partner was contacted while the consent card was open.");
+  await hub.click(button("Allow"));
+  await hub.click(button("Open Palm Bank"));
+  popup = await partnerWindow(port, BANK);
+  await popup.click(button("Confirm"));
+  await hub.click(button("Update the checklist"));
+  await hub.until(`document.querySelector("#ns-msgs").innerText.includes("All finished. PB-")`, "the final answer with the bank's reference");
+  assert.equal(await hub.run(`document.querySelector("#doc-bank_account_confirmation").checked`), true);
+  console.log("ok  guide -> exception desk -> Palm Bank's agent -> its window -> checklist");
+
+  assert.ok(modelRequests.length >= 6 && modelRequests.every((item) => item.key === `Bearer ${FAKE_KEY}`));
+  assert.ok(modelRequests.every((item) => !item.body.includes(FAKE_KEY)), "The key is in a prompt.");
+  for (const request of hub.requests.filter((item) => !item.url.startsWith(router))) {
+    assert.ok(!JSON.stringify(request).includes(FAKE_KEY), `The key was sent to ${request.url}.`);
+  }
+  assert.deepEqual(hub.errors, []);
+  console.log("ok  the key went only to the model router, and the page logged no exception");
+} finally {
+  model.close();
+  model.closeAllConnections();
+  const closed = new Promise((resolve) => chrome.once("exit", resolve));
+  chrome.kill();
+  await closed;
+  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }).catch(() => console.warn(`Could not delete ${profile}`));
+}
+process.exit(0);

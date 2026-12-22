@@ -1,0 +1,18 @@
+{
+  "name": "which-first",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Untangles circular paperwork across four independent open agentic websites.",
+  "license": "Apache-2.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:production": "node scripts/build.mjs --env production",
+    "start": "node scripts/serve.mjs",
+    "test": "node --test \"packages/*/test/*.test.mjs\" \"tests/*.test.mjs\"",
+    "e2e": "node tests/e2e.mjs",
+    "conformance": "node scripts/conformance.mjs",
+    "check-requires": "node packages/requires-json/bin/check-requires.mjs"
+  }
+}

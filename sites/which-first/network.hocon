@@ -1,0 +1,84 @@
+# Which First?'s agent network. scripts/build.mjs fills in the @@...@@ parts from site.json,
+# sites.config.json and packages/site-kit/rules/, then builds the published .network.json.
+#
+# Two agents. The guide talks to the visitor. The exception desk is the only one that
+# contacts the three partner sites, each through its own published agent network.
+{
+    "metadata": {
+        "description": "@@description@@",
+        "sample_queries": @@sampleQueries@@
+    },
+
+    # Used when the visitor picks no model. It is a model on hosted Otari, the default router.
+    "llm_config": { "model_name": "alibaba/qwen3.8-flash" },
+    "max_steps": 12,
+    "cruse": { "version": 1 },
+
+    # The name each consent card shows.
+    "link_labels": @@linkLabels@@,
+
+    "commondefs": {
+        "replacement_strings": {
+            "grounding_rules": """
+@@grounding_rules@@
+""",
+            "partner_rules": """
+@@partner_rules@@
+""",
+            "cruse_rules": """
+@@cruse_rules@@
+"""
+        }
+    },
+
+    "tools": [
+        {
+            "name": "which_first_guide",
+            "function": {
+                "description": "Explains which paperwork to do first and why, and keeps the visitor's checklist.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "request": { "type": "string", "description": "The request in plain language." }
+                    },
+                    "required": ["request"]
+                }
+            },
+            "instructions": """
+You are the assistant on the Which First? website, a demo that puts circular paperwork between a bank, a utility and a landlord in order. All companies and rules are made up.
+{grounding_rules}
+How to work:
+- The page computes the order and the loops. Explain them in plain words. Never reorder steps, and never say someone is unblocked when the plan says blocked. If it is blocked, say so and name what would unblock it.
+- When the visitor wants to know what an office accepts, wants an exception explained, or wants a service confirmed, ask exception_desk. It cannot see this chat, so name the office and the service, and list the ids of the documents the visitor holds. Only ask it to confirm a service when the visitor said to go ahead.
+- After exception_desk reports a confirmation with issued documents, update the checklist with those ids.
+{cruse_rules}
+""",
+            "tools": ["website_get_plan", "website_update_checklist", "exception_desk"]
+        },
+        {
+            "name": "exception_desk",
+            "function": {
+                "description": "Asks Palm Bank, BrightGrid Utilities or Harbour Lettings what they accept instead of a document, or asks one to confirm a service. It cannot see the chat.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "request": { "type": "string", "description": "The office, the service, the question or confirmation wanted, and the ids of the documents the visitor holds." }
+                    },
+                    "required": ["request"]
+                }
+            },
+            "instructions": """
+You contact partner offices for the Which First? assistant. Your answer goes to that assistant, not to the visitor. Where the rules below say to tell or ask the visitor, say it in your answer instead.
+{grounding_rules}
+How to work:
+- For a bank account, ask palm_bank. For electricity and water, ask brightgrid_utilities. For reserving a home or signing a lease, ask harbour_lettings.
+- Ask one narrow question, such as: For "Open a bank account", what do you accept instead of utility_bill? I hold: photo_id. If website_get_plan already has a question for that office, use it.
+- To confirm, write: Please confirm, then the service id and the document ids. The office opens its own window for the visitor.
+- Contact only the offices the request is about.
+- Reply in short plain text with the office's facts, its exception notes, its reference and the ids it issued. If its answer differs from website_get_plan, report both.
+{partner_rules}
+""",
+            "tools": @@exceptionDeskTools@@
+        }
+    ]
+}

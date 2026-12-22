@@ -1,0 +1,30 @@
+{
+  "requires_version": 1,
+  "organization": { "id": "brightgrid", "name": "BrightGrid Utilities" },
+  "documents": {
+    "photo_id": "Photo ID",
+    "signed_tenancy_agreement": "Signed tenancy agreement",
+    "provisional_offer_letter": "Provisional offer letter",
+    "utility_bill": "Utility bill (proof of address)"
+  },
+  "services": [
+    {
+      "id": "start_service",
+      "name": "Start electricity and water",
+      "needs": [
+        { "document": "photo_id" },
+        {
+          "document": "signed_tenancy_agreement",
+          "accepts_instead": [
+            {
+              "document": "provisional_offer_letter",
+              "exception_notes": "It must show the full address and a move-in date. Send the signed agreement within 30 days."
+            }
+          ]
+        }
+      ],
+      "issues": ["utility_bill"],
+      "exception_notes": "The first bill is a welcome bill, issued the day service starts."
+    }
+  ]
+}

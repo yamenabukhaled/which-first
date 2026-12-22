@@ -1,0 +1,18 @@
+{
+  "kind": "partner",
+  "brand": "Palm Bank",
+  "tagline": "Everyday accounts for people who just arrived.",
+  "network": "palm_bank",
+  "frontAgent": "palm_bank_assistant",
+  "primary": "#0f6b5c",
+  "referencePrefix": "PB",
+  "description": "Ask what you need to open a Palm Bank account, what we accept instead, and open one.",
+  "offers": "opening a bank account: which documents it needs, which substitutes and exceptions are accepted, and which documents the bank issues",
+  "cannot": "move money, give balances, lend, issue cards, give financial advice, or check whether a document is genuine",
+  "sampleQueries": [
+    "What do I need to open an account?",
+    "I have no utility bill yet. What do you accept instead?",
+    "Open an account with my photo ID and temporary stay letter.",
+    "Can I get a mortgage?"
+  ]
+}

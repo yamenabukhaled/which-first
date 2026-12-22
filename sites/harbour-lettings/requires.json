@@ -1,0 +1,50 @@
+{
+  "requires_version": 1,
+  "organization": { "id": "harbour_lettings", "name": "Harbour Lettings" },
+  "documents": {
+    "photo_id": "Photo ID",
+    "job_offer_letter": "Job offer letter",
+    "recent_payslips": "Recent payslips",
+    "provisional_offer_letter": "Provisional offer letter",
+    "bank_account_confirmation": "Bank account confirmation",
+    "guarantor_letter": "Guarantor letter",
+    "signed_tenancy_agreement": "Signed tenancy agreement"
+  },
+  "services": [
+    {
+      "id": "reserve_home",
+      "name": "Reserve a home",
+      "needs": [
+        { "document": "photo_id" },
+        {
+          "document": "job_offer_letter",
+          "accepts_instead": [
+            {
+              "document": "recent_payslips",
+              "exception_notes": "The last three months, from any employer."
+            }
+          ]
+        }
+      ],
+      "issues": ["provisional_offer_letter"],
+      "exception_notes": "A reservation is not a lease. It holds the home for 21 days."
+    },
+    {
+      "id": "sign_lease",
+      "name": "Sign the lease",
+      "needs": [
+        { "document": "photo_id" },
+        {
+          "document": "bank_account_confirmation",
+          "accepts_instead": [
+            {
+              "document": "guarantor_letter",
+              "exception_notes": "Signed by someone who agrees to cover the rent. Set up rent payments from your own account within 60 days."
+            }
+          ]
+        }
+      ],
+      "issues": ["signed_tenancy_agreement"]
+    }
+  ]
+}

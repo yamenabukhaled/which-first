@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "requires.json",
+  "description": "What an organization needs before it provides a service, what it accepts instead, and what it issues afterwards.",
+  "type": "object",
+  "required": ["requires_version", "organization", "documents", "services"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "requires_version": { "const": 1 },
+    "organization": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/text" }
+      },
+      "additionalProperties": false
+    },
+    "documents": {
+      "description": "A readable name for every document id this file mentions. Organizations that mean the same document use the same id.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/text" }
+    },
+    "services": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/service" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+    "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "service": {
+      "type": "object",
+      "required": ["id", "name", "needs", "issues"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/text" },
+        "needs": {
+          "description": "Every entry is needed.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/need" }
+        },
+        "issues": {
+          "description": "Document ids the visitor holds once the service is done.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" }
+        },
+        "exception_notes": { "$ref": "#/$defs/text" }
+      },
+      "additionalProperties": false
+    },
+    "need": {
+      "type": "object",
+      "required": ["document"],
+      "properties": {
+        "document": { "$ref": "#/$defs/id" },
+        "accepts_instead": {
+          "description": "Any one of these can replace the document.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["document"],
+            "properties": {
+              "document": { "$ref": "#/$defs/id" },
+              "exception_notes": { "$ref": "#/$defs/text" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

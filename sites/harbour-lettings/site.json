@@ -1,0 +1,18 @@
+{
+  "kind": "partner",
+  "brand": "Harbour Lettings",
+  "tagline": "Homes to rent, from first reservation to signed lease.",
+  "network": "harbour_lettings",
+  "frontAgent": "harbour_lettings_assistant",
+  "primary": "#28468f",
+  "referencePrefix": "HL",
+  "description": "Ask what you need to reserve a home or sign a lease, what we accept instead, and confirm either one.",
+  "offers": "reserving a home and signing a lease: which documents each needs, which substitutes and exceptions are accepted, and the letters and agreements issued",
+  "cannot": "list homes, quote rents, take deposits, arrange viewings, give legal advice, or check whether a document is genuine",
+  "sampleQueries": [
+    "What do I need to sign the lease?",
+    "I have no bank account yet. What do you accept instead?",
+    "Reserve a home with my photo ID and job offer letter.",
+    "Which flats are free next month?"
+  ]
+}

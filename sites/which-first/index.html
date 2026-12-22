@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Which First?</title>
+    <meta name="description" content="@@description@@">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="agent-manifest" href="agent-manifest.json">
+    <script type="module" src="app.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <p class="brand">Which First?</p>
+      <p>The bank wants a bill, the utility wants a lease, the landlord wants a bank account.</p>
+    </header>
+    <main>
+      <h1>Find out which paperwork to do first</h1>
+      <p class="note">A demo with made-up companies and made-up rules. It gives no legal, visa or financial advice.</p>
+
+      <section class="card" aria-labelledby="sources-heading">
+        <h2 id="sources-heading">1. Get each office's rules</h2>
+        <p>With your OK, this page reads the public <code>requires.json</code> file from these three independent sites. Nothing about you is sent.</p>
+        <ul id="sources"></ul>
+        <button id="load" type="button">Read the rules from these 3 sites</button>
+      </section>
+
+      <div id="workspace" hidden>
+        <section class="card" aria-labelledby="checklist-heading">
+          <h2 id="checklist-heading">2. Tick what you already have</h2>
+          <p class="note">Your ticks stay in this browser. We keep only the kind of document, never the document.</p>
+          <div id="checklist"></div>
+        </section>
+
+        <section class="card" aria-labelledby="plan-heading">
+          <h2 id="plan-heading">3. Do it in this order</h2>
+          <p id="plan-status" role="status"></p>
+          <ol id="steps"></ol>
+          <div id="blocked" hidden></div>
+          <p id="step-message" role="status"></p>
+        </section>
+
+        <section class="card" aria-labelledby="loops-heading">
+          <h2 id="loops-heading">Why you were going in circles</h2>
+          <div id="loops"></div>
+        </section>
+      </div>
+      @@assistantSection@@
+    </main>
+  </body>
+</html>

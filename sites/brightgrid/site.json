@@ -1,0 +1,18 @@
+{
+  "kind": "partner",
+  "brand": "BrightGrid Utilities",
+  "tagline": "Electricity and water, switched on the day you move in.",
+  "network": "brightgrid_utilities",
+  "frontAgent": "brightgrid_assistant",
+  "primary": "#8a4b08",
+  "referencePrefix": "BG",
+  "description": "Ask what you need to start electricity and water, what we accept instead, and start service.",
+  "offers": "starting electricity and water at a new home: which documents it needs, which substitutes and exceptions are accepted, and the utility bill it issues",
+  "cannot": "quote tariffs, take payments, report outages, set up internet, or check whether a document is genuine",
+  "sampleQueries": [
+    "What do I need to start electricity and water?",
+    "My lease is not signed yet. Can I use something else?",
+    "Start service with my photo ID and provisional offer letter.",
+    "Is there an outage on my street?"
+  ]
+}

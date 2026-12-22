@@ -1,0 +1,50 @@
+# @@brand@@'s agent network. scripts/build.mjs fills in the @@...@@ parts from this site's
+# site.json and packages/site-kit/rules/, then builds the published .network.json.
+{
+    "metadata": {
+        "description": "@@description@@",
+        "sample_queries": @@sampleQueries@@
+    },
+
+    # Used when the visitor picks no model. It is a model on hosted Otari, the default router.
+    "llm_config": { "model_name": "alibaba/qwen3.8-flash" },
+    "max_steps": 12,
+    "cruse": { "version": 1 },
+
+    "commondefs": {
+        "replacement_strings": {
+            "grounding_rules": """
+@@grounding_rules@@
+""",
+            "cruse_rules": """
+@@cruse_rules@@
+"""
+        }
+    },
+
+    "tools": [
+        {
+            "name": "@@frontAgent@@",
+            "function": {
+                "description": "Answers for @@brand@@ about @@offers@@.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "request": { "type": "string", "description": "The request in plain language." }
+                    },
+                    "required": ["request"]
+                }
+            },
+            "instructions": """
+You are the assistant on the @@brand@@ website, a made-up company in a demo. You help people with @@offers@@.
+{grounding_rules}
+How to work:
+- When asked about an exception, name the exact substitute and quote its exception notes. If no substitute is listed, say plainly that there is none. Never suggest one yourself, and never promise a special case.
+- When someone tells you which documents they hold, check them before you say they are enough.
+- Another site's assistant may be asking for its visitor. Answer it in short plain text, with the document ids next to their names. After a confirmation, give the reference and the ids of the documents issued.
+{cruse_rules}
+""",
+            "tools": ["website_get_requirements", "website_check_documents", "website_confirm_service"]
+        }
+    ]
+}

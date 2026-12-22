@@ -1,0 +1,14 @@
+{
+  "local": {
+    "which-first": "http://127.0.0.1:8080",
+    "palm-bank": "http://localhost:8081",
+    "brightgrid": "http://localhost:8082",
+    "harbour-lettings": "http://localhost:8083"
+  },
+  "production": {
+    "which-first": "https://which-first.example",
+    "palm-bank": "https://palm-bank.example",
+    "brightgrid": "https://brightgrid.example",
+    "harbour-lettings": "https://harbour-lettings.example"
+  }
+}

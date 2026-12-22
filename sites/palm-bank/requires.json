@@ -1,0 +1,31 @@
+{
+  "requires_version": 1,
+  "organization": { "id": "palm_bank", "name": "Palm Bank" },
+  "documents": {
+    "photo_id": "Photo ID",
+    "utility_bill": "Utility bill (proof of address)",
+    "temporary_stay_letter": "Temporary stay letter",
+    "bank_account_confirmation": "Bank account confirmation",
+    "iban_letter": "IBAN letter"
+  },
+  "services": [
+    {
+      "id": "open_account",
+      "name": "Open a bank account",
+      "needs": [
+        { "document": "photo_id" },
+        {
+          "document": "utility_bill",
+          "accepts_instead": [
+            {
+              "document": "temporary_stay_letter",
+              "exception_notes": "A letter from a hotel, hostel or employer housing that names you and the address. Bring a utility bill within 90 days."
+            }
+          ]
+        }
+      ],
+      "issues": ["bank_account_confirmation", "iban_letter"],
+      "exception_notes": "Without a utility bill the account opens as a starter account until you bring one."
+    }
+  ]
+}
