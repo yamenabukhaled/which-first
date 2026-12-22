@@ -1,0 +1,13 @@
+/* Harbour Lettings: an editorial property agency. Navy and terracotta on cream, serif type. */
+:root { --accent: #b4512f; --ink: #26304a; --paper: #fdf8f1; --line: #e6d9c9; --radius: 0px; --heading: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; --body: Georgia, "Times New Roman", serif; }
+.masthead { background: var(--paper); color: var(--brand); border-top: 8px solid var(--brand); border-bottom: 1px solid var(--line); }
+.masthead .bar { border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+.masthead h1 { font-size: 2.7rem; font-weight: 400; font-style: italic; }
+.masthead .kicker { color: var(--accent); text-transform: uppercase; letter-spacing: 0.16em; font-size: 0.78rem; margin: 0 0 6px; }
+.masthead .bar-note { font-style: italic; }
+.card { border-width: 1px 0; border-top: 3px solid var(--accent); }
+.card h2 { font-size: 1.7rem; font-weight: 400; font-style: italic; }
+button:where(:not(.secondary, #agent-app *)) { background: var(--accent); border-color: var(--accent); letter-spacing: 0.02em; }
+a { color: var(--accent); }
+.confirming .site-header { background: var(--paper); color: var(--brand); border-top: 8px solid var(--brand); border-bottom: 1px solid var(--line); }
+.confirming h1 { font-weight: 400; font-style: italic; }

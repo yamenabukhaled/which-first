@@ -1,0 +1,330 @@
+// Draws a scene from graph-scene.js as SVG and animates from one scene to the next.
+//
+// How it works: a "pose" says where everything is (each node's x, y and width; each
+// arrow's bend and gap). An animation is a list of poses, and draw() is called for every
+// in-between pose. Colors and pulsing are CSS classes in theme.css.
+import { edgeKey } from "./graph-scene.js";
+
+const SVG = "http://www.w3.org/2000/svg";
+const NODE_HEIGHT = 56;
+export const COLUMN_GAP = 12; // The step cards' gap in theme.css, so each node sits above its card.
+
+function make(tag, attributes = {}, parent = null, text = "") {
+  const element = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  if (text) element.textContent = text;
+  parent?.append(element);
+  return element;
+}
+
+const mix = (a, b, t) => a + (b - a) * t;
+const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
+const cut = (text, length) => (text.length > length ? `${text.slice(0, Math.max(1, length - 1))}…` : text);
+
+// ---- Poses -------------------------------------------------------------------------
+
+/** Nodes around a ring, clockwise from the top. */
+function ringPose({ nodes, edges }, width) {
+  const count = nodes.length;
+  const bend = count === 1 ? 0 : width < 700 ? 52 : 34; // On a narrow graph, labels go below the nodes.
+  const height = (count > 5 ? 390 : 252) + bend;
+  const w = Math.max(56, Math.min(224, width * (count > 5 ? 0.24 : 0.33)));
+  const start = count === 2 ? Math.PI : -Math.PI / 2; // Two nodes sit side by side.
+  const points = nodes.map((_, i) => ({ x: Math.cos(start + (2 * Math.PI * i) / count), y: Math.sin(start + (2 * Math.PI * i) / count) }));
+  const spread = Math.min(310, width / 2 - w / 2 - 6);
+  const widest = Math.max(...points.map((point) => Math.abs(point.x))) || 1;
+  const [low, high] = [Math.min(...points.map((point) => point.y)), Math.max(...points.map((point) => point.y))];
+  const [top, bottom] = [40, height - 24 - bend];
+  return {
+    height,
+    nodes: new Map(nodes.map((node, i) => [node.id, {
+      x: width / 2 + (points[i].x / widest) * spread,
+      y: high - low < 0.01 ? height * 0.6 : mix(top, bottom, (points[i].y - low) / (high - low)),
+      w, r: 14, text: 1, opacity: 1,
+    }])),
+    edges: new Map(edges.map((edge) => [edgeKey(edge), { bend, lift: 0, gap: 0, opacity: 1 }])),
+  };
+}
+
+/** Small round nodes in a straight line, one above each step card. */
+function linePose({ nodes, edges }, width) {
+  const column = (width + COLUMN_GAP) / nodes.length;
+  const place = new Map(nodes.map((node, i) => [node.id, i]));
+  return {
+    height: 92,
+    nodes: new Map(nodes.map((node, i) => [node.id, { x: column * (i + 0.5) - COLUMN_GAP / 2, y: 58, w: 56, r: 28, text: 0, opacity: 1 }])),
+    edges: new Map(edges.map((edge) => {
+      const neighbors = place.get(edge.to) - place.get(edge.from) === 1;
+      return [edgeKey(edge), { bend: neighbors ? 0 : 34, lift: neighbors ? -20 : 0, gap: 0, opacity: 1 }];
+    })),
+  };
+}
+
+/** Named nodes side by side, with no arrows: everything done, or something missing. */
+function rowPose({ nodes }, width) {
+  const column = width / Math.max(1, nodes.length);
+  return {
+    height: 92,
+    nodes: new Map(nodes.map((node, i) => [node.id, { x: column * (i + 0.5), y: 46, w: Math.max(56, Math.min(224, column - 12)), r: 14, text: 1, opacity: 1 }])),
+    edges: new Map(),
+  };
+}
+
+const POSES = { loop: ringPose, path: linePose, done: rowPose, stuck: rowPose };
+
+/** The pose between two poses. Things in only one of them fade in or out in place. */
+function between(a, b, t) {
+  const blend = (from, to) => {
+    const result = new Map();
+    for (const key of new Set([...from.keys(), ...to.keys()])) {
+      const start = from.get(key) || { ...to.get(key), opacity: 0 };
+      const end = to.get(key) || { ...from.get(key), opacity: 0 };
+      result.set(key, Object.fromEntries(Object.keys(end).map((name) => [name, mix(start[name], end[name], t)])));
+    }
+    return result;
+  };
+  return { height: mix(a.height, b.height, t), nodes: blend(a.nodes, b.nodes), edges: blend(a.edges, b.edges) };
+}
+
+// ---- Arrow geometry ----------------------------------------------------------------
+
+/** The visible part of a curved arrow between two node boxes, or null if they touch. */
+function arrowShape(a, b, bend) {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const length = Math.hypot(dx, dy) || 1;
+  // The control point of a quadratic curve, pushed to the outside of a clockwise ring.
+  const c = { x: (a.x + b.x) / 2 + (dy / length) * bend * 2, y: (a.y + b.y) / 2 - (dx / length) * bend * 2 };
+  // The point where three weights meet. With s = t it is the point on the curve at t.
+  const at = (s, t = s) => ({
+    x: (1 - s) * (1 - t) * a.x + ((1 - s) * t + s * (1 - t)) * c.x + s * t * b.x,
+    y: (1 - s) * (1 - t) * a.y + ((1 - s) * t + s * (1 - t)) * c.y + s * t * b.y,
+  });
+  const inside = (point, box, space) => Math.abs(point.x - box.x) < box.w / 2 + space && Math.abs(point.y - box.y) < NODE_HEIGHT / 2 + space;
+  let start = 0;
+  let end = 1;
+  while (start < 1 && inside(at(start), a, 4)) start += 0.01;
+  while (end > 0 && inside(at(end), b, 10)) end -= 0.01;
+  if (end - start < 0.03) return null;
+  const piece = (s, t) => {
+    const [p, q, r] = [at(s), at(s, t), at(t)];
+    return `M${p.x} ${p.y}Q${q.x} ${q.y} ${r.x} ${r.y}`;
+  };
+  const tip = at(end);
+  const back = at(end - 0.02);
+  return {
+    middle: at((start + end) / 2),
+    head: { ...tip, angle: (Math.atan2(tip.y - back.y, tip.x - back.x) * 180) / Math.PI },
+    /** The line, with a hole of the given share (0 to 1) growing from its middle. */
+    line: (gap) => {
+      if (gap <= 0) return piece(start, end);
+      const half = ((end - start) / 2) * (1 - gap);
+      return half < 0.005 ? "" : piece(start, start + half) + piece(end - half, end);
+    },
+  };
+}
+
+/** An office that asks for a document it issues itself: a small loop above its box. */
+function selfShape(a) {
+  const y = a.y - NODE_HEIGHT / 2;
+  return {
+    middle: { x: a.x, y: y - 52 },
+    head: { x: a.x + 24, y: y - 8, angle: 105 },
+    line: () => `M${a.x - 24} ${y - 4}C${a.x - 60} ${y - 70} ${a.x + 60} ${y - 70} ${a.x + 24} ${y - 8}`,
+  };
+}
+
+// ---- The view ----------------------------------------------------------------------
+
+export class GraphView {
+  /** @param {HTMLElement} box An empty element. It gets the SVG. */
+  constructor(box) {
+    this.box = box;
+    this.svg = make("svg", { role: "img" });
+    this.edgeLayer = make("g", {}, this.svg);
+    this.labelLayer = make("g", {}, this.svg);
+    this.nodeLayer = make("g", {}, this.svg); // Last, so number badges stay on top.
+    box.replaceChildren(this.svg);
+    this.nodes = new Map(); // Drawn parts by node id.
+    this.edges = new Map(); // Drawn parts by edgeKey().
+    this.scene = null;
+    this.pose = null;
+    this.frame = 0;
+    new ResizeObserver(() => {
+      if (this.scene && this.box.clientWidth && this.box.clientWidth !== this.width) this.finish();
+    }).observe(box);
+  }
+
+  /**
+   * Show a scene. A path that breaks a loop plays in three parts: the loop, the arrow
+   * snapping, then the line. Everything played comes from the scene.
+   *
+   * @param {object} scene From graph-scene.js.
+   * @param {{replay?: boolean}} options replay: show the loop first even if it is not on screen.
+   */
+  show(scene, { replay = false } = {}) {
+    const before = this.scene;
+    this.scene = scene;
+    this.width = this.box.clientWidth || 800;
+    this.box.dataset.mode = scene.mode;
+    this.svg.setAttribute("aria-label", GraphView.describe(scene));
+    cancelAnimationFrame(this.frame);
+    if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      this.finish();
+      return;
+    }
+    const last = { picture: scene, tone: scene.mode, pose: POSES[scene.mode](scene, this.width), time: 700 };
+    const parts = [last];
+    if (scene.loop && (replay || !before || before.mode === "loop")) {
+      const ring = ringPose(scene.loop, this.width);
+      const snapped = { ...ring, edges: new Map(ring.edges) };
+      for (const key of scene.broken) snapped.edges.set(key, { ...ring.edges.get(key), gap: 1 });
+      const alreadyThere = before?.mode === "loop";
+      parts.unshift(
+        { picture: scene.loop, tone: "loop", pose: ring, time: alreadyThere ? 150 : 800 },
+        { picture: scene.loop, tone: "snap", pose: snapped, time: 650, broken: scene.broken },
+      );
+      last.broken = scene.broken;
+    }
+    this.play(parts);
+  }
+
+  /** Jump to the end of the current scene. */
+  finish() {
+    cancelAnimationFrame(this.frame);
+    this.width = this.box.clientWidth || 800;
+    this.pose = POSES[this.scene.mode](this.scene, this.width);
+    this.dress({ picture: this.scene, tone: this.scene.mode });
+    this.sweep();
+    this.draw(this.pose);
+  }
+
+  play([part, ...rest]) {
+    const from = this.pose || { height: part.pose.height, nodes: new Map(), edges: new Map() };
+    // A snapped arrow is gone. Start it from nothing if a later scene needs it again.
+    for (const [key, edge] of from.edges) if (edge.gap >= 1) from.edges.set(key, { ...edge, opacity: 0 });
+    this.dress(part);
+    let began = null;
+    const step = (now) => {
+      began ??= now;
+      const t = Math.min(1, (now - began) / part.time);
+      this.pose = between(from, part.pose, ease(t));
+      this.draw(this.pose);
+      if (t < 1) this.frame = requestAnimationFrame(step);
+      else if (rest.length) this.play(rest);
+      else {
+        this.pose = part.pose;
+        this.sweep();
+      }
+    };
+    this.frame = requestAnimationFrame(step);
+  }
+
+  /** Create missing parts and set each part's text and CSS classes for this stage. */
+  dress({ picture, tone, broken = [] }) {
+    for (const node of picture.nodes) {
+      if (!this.nodes.has(node.id)) this.nodes.set(node.id, this.makeNode(node));
+      const parts = this.nodes.get(node.id);
+      parts.group.setAttribute("class", `node ${node.state}`);
+      parts.info = node;
+      parts.badge.textContent = node.badge;
+      parts.badgeGroup.style.display = node.badge ? "" : "none";
+    }
+    for (const edge of picture.edges) {
+      const key = edgeKey(edge);
+      if (!this.edges.has(key)) this.edges.set(key, this.makeEdge(edge));
+    }
+    for (const [key, parts] of this.edges) {
+      const state = broken.includes(key) ? "broken" : tone === "loop" ? "waiting" : "flowing";
+      parts.group.setAttribute("class", `edge ${state}`);
+      parts.label.setAttribute("class", `edge-label ${state}`);
+    }
+  }
+
+  /** Remove parts that the current scene does not use. */
+  sweep() {
+    const nodeIds = new Set(this.scene.nodes.map((node) => node.id));
+    const keys = new Set(this.scene.edges.map(edgeKey));
+    for (const [id, parts] of this.nodes) if (!nodeIds.has(id)) { parts.group.remove(); this.nodes.delete(id); }
+    for (const [key, parts] of this.edges) if (!keys.has(key)) { parts.group.remove(); parts.label.remove(); this.edges.delete(key); }
+  }
+
+  makeNode(node) {
+    const group = make("g", {}, this.nodeLayer);
+    const halo = make("rect", { class: "halo", height: NODE_HEIGHT + 12, y: -NODE_HEIGHT / 2 - 6 }, group);
+    const box = make("rect", { class: "box", height: NODE_HEIGHT, y: -NODE_HEIGHT / 2 }, group);
+    let logo;
+    if (node.logo) logo = make("image", { href: node.logo, width: 36, height: 36, y: -18 }, group);
+    else {
+      logo = make("svg", { width: 36, height: 36, y: -18 }, group);
+      make("circle", { class: "letter-back", cx: 18, cy: 18, r: 18 }, logo);
+      make("text", { class: "letter", x: 18, y: 24, "text-anchor": "middle" }, logo, node.title.slice(0, 1).toUpperCase());
+    }
+    const title = make("text", { class: "title", y: -3 }, group);
+    const subtitle = make("text", { class: "subtitle", y: 14 }, group);
+    const badgeGroup = make("g", { class: "badge" }, group);
+    make("circle", { r: 11 }, badgeGroup);
+    const badge = make("text", { y: 4.5, "text-anchor": "middle" }, badgeGroup);
+    return { group, halo, box, logo, title, subtitle, badge, badgeGroup, info: node };
+  }
+
+  makeEdge(edge) {
+    const group = make("g", {}, this.edgeLayer);
+    const line = make("path", { class: "line" }, group);
+    const pulse = make("path", { class: "pulse" }, group);
+    const head = make("path", { class: "head", d: "M1 0L-9 -6L-9 6Z" }, group);
+    const label = make("g", { class: "edge-label" }, this.labelLayer); // The class sets the font measured below.
+    const back = make("rect", { height: 24, y: -12, rx: 12 }, label);
+    const text = make("text", { y: 4, "text-anchor": "middle" }, label, cut(edge.label, 32));
+    const wide = (text.getComputedTextLength() || edge.label.length * 6.6) + 20;
+    back.setAttribute("width", wide);
+    back.setAttribute("x", -wide / 2);
+    return { group, line, pulse, head, label, from: edge.from, to: edge.to };
+  }
+
+  draw(pose) {
+    this.svg.setAttribute("viewBox", `0 0 ${this.width} ${pose.height}`);
+    this.svg.style.height = `${pose.height}px`;
+    for (const [id, at] of pose.nodes) {
+      const parts = this.nodes.get(id);
+      if (!parts) continue;
+      parts.group.setAttribute("transform", `translate(${at.x} ${at.y})`);
+      parts.group.style.opacity = at.opacity;
+      const left = -at.w / 2;
+      for (const [rect, extra] of [[parts.box, 0], [parts.halo, 6]]) {
+        rect.setAttribute("x", left - extra);
+        rect.setAttribute("width", at.w + extra * 2);
+        rect.setAttribute("rx", at.r + extra);
+      }
+      parts.logo.setAttribute("x", left + 10);
+      for (const [text, value, letterWidth] of [[parts.title, parts.info.title, 7.2], [parts.subtitle, parts.info.subtitle, 5.8]]) {
+        const letters = Math.floor((at.w - 62) / letterWidth);
+        text.setAttribute("x", left + 54);
+        text.textContent = letters > 3 ? cut(value, letters) : "";
+        text.style.opacity = at.text;
+      }
+      parts.badgeGroup.setAttribute("transform", `translate(${at.w / 2 - 6} ${-NODE_HEIGHT / 2 + 6})`);
+    }
+    for (const [key, at] of pose.edges) {
+      const parts = this.edges.get(key);
+      if (!parts) continue;
+      const [a, b] = [pose.nodes.get(parts.from), pose.nodes.get(parts.to)];
+      const shape = a && b && (parts.from === parts.to ? selfShape(a) : arrowShape(a, b, at.bend));
+      const opacity = shape ? at.opacity * (1 - at.gap ** 3) : 0;
+      parts.group.style.opacity = opacity;
+      parts.label.style.opacity = opacity;
+      if (!shape) continue;
+      parts.line.setAttribute("d", shape.line(at.gap));
+      parts.pulse.setAttribute("d", shape.line(at.gap));
+      parts.head.setAttribute("transform", `translate(${shape.head.x} ${shape.head.y}) rotate(${shape.head.angle})`);
+      parts.label.setAttribute("transform", `translate(${shape.middle.x} ${shape.middle.y + at.lift}) scale(${1 + at.gap * 0.15})`);
+    }
+  }
+
+  /** The picture in words, for screen readers. */
+  static describe(scene) {
+    const name = (id) => scene.nodes.find((node) => node.id === id)?.title || id;
+    const arrows = scene.edges.map((edge) => `${name(edge.to)} needs ${edge.label} from ${name(edge.from)}`);
+    const order = scene.mode === "path" ? [`Order: ${scene.nodes.map((node) => `${node.title}, ${node.subtitle}`).join("; then ")}`] : [];
+    return [scene.title, ...order, ...arrows].join(". ");
+  }
+}

@@ -19,7 +19,7 @@
           "accepts_instead": [
             {
               "document": "temporary_stay_letter",
-              "exception_notes": "A letter from a hotel, hostel or employer housing that names you and the address. Bring a utility bill within 90 days."
+              "exception_notes": "A letter from your host, a hotel, a hostel or employer housing that names you and the address. Bring a utility bill within 90 days."
             }
           ]
         }

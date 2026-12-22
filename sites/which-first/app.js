@@ -2,10 +2,10 @@
 import { Checklist } from "./js/checklist.js";
 import { HubPage } from "./js/hub-page.js";
 import { Planner } from "./js/planner.js";
-import { GOALS, PARTNERS } from "./site-config.js";
+import { GOALS, PARTNERS, PRESETS } from "./site-config.js";
 
 export class App {
-  static page = new HubPage(new Planner(PARTNERS, GOALS, new Checklist(localStorage)));
+  static page = new HubPage(new Planner(PARTNERS, GOALS, new Checklist(localStorage)), PRESETS);
 }
 
 App.page.start();

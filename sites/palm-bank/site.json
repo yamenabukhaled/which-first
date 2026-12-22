@@ -1,10 +1,10 @@
 {
   "kind": "partner",
   "brand": "Palm Bank",
-  "tagline": "Everyday accounts for people who just arrived.",
   "network": "palm_bank",
   "frontAgent": "palm_bank_assistant",
-  "primary": "#0f6b5c",
+  "primary": "#0b5a55",
+  "confirmNote": "Take your time. Nothing happens until you press Confirm.",
   "referencePrefix": "PB",
   "description": "Ask what you need to open a Palm Bank account, what we accept instead, and open one.",
   "offers": "opening a bank account: which documents it needs, which substitutes and exceptions are accepted, and which documents the bank issues",

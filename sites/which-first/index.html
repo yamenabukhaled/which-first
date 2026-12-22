@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Which First?</title>
     <meta name="description" content="@@description@@">
-    <link rel="icon" href="data:,">
+    <link rel="icon" href="logo.svg">
     <link rel="stylesheet" href="styles.css">
     <link rel="agent-manifest" href="agent-manifest.json">
     <script type="module" src="app.js"></script>
@@ -13,41 +13,60 @@
   </head>
   <body>
     <header class="site-header">
-      <p class="brand">Which First?</p>
-      <p>The bank wants a bill, the utility wants a lease, the landlord wants a bank account.</p>
+      <a class="brand" href="./"><img src="logo.svg" alt="" width="28" height="28"> Which First?</a>
+      <nav aria-label="Site">
+        <a href="./" aria-current="page">Planner</a>
+        <a href="validator.html">requires.json validator</a>
+        <a href="#assistant">Assistant</a>
+      </nav>
     </header>
     <main>
-      <h1>Find out which paperwork to do first</h1>
-      <p class="note">A demo with made-up companies and made-up rules. It gives no legal, visa or financial advice.</p>
-
-      <section class="card" aria-labelledby="sources-heading">
-        <h2 id="sources-heading">1. Get each office's rules</h2>
-        <p>With your OK, this page reads the public <code>requires.json</code> file from these three independent sites. Nothing about you is sent.</p>
-        <ul id="sources"></ul>
-        <button id="load" type="button">Read the rules from these 3 sites</button>
+      <section id="gate" class="gate" aria-labelledby="gate-heading">
+        <div class="gate-words">
+          <h1 id="gate-heading">Stuck in a paperwork loop? Find out what to do first.</h1>
+          <p class="lead">The bank wants a utility bill. The utility wants a signed lease. The landlord wants a bank account. Each office publishes its own rules, so your browser can read them together and find the way out.</p>
+          <button id="load" type="button">Load rules from 3 independent sites</button>
+          <p class="promise">Your click is the permission. Until then no office has been contacted, and nothing about you is ever part of this request.</p>
+        </div>
+        <ul id="sources" class="sources" aria-label="The sites this page will read"></ul>
       </section>
 
-      <div id="workspace" hidden>
-        <section class="card" aria-labelledby="checklist-heading">
-          <h2 id="checklist-heading">2. Tick what you already have</h2>
-          <p class="note">Your ticks stay in this browser. We keep only the kind of document, never the document.</p>
+      <div id="workspace" class="workspace" hidden>
+        <section class="card documents" aria-labelledby="checklist-heading">
+          <h2 id="checklist-heading">What do you have?</h2>
+          <p class="note" id="presets-note">Pick a situation, or tick your own.</p>
+          <div id="presets" class="presets" role="group" aria-labelledby="presets-note"></div>
           <div id="checklist"></div>
         </section>
 
-        <section class="card" aria-labelledby="plan-heading">
-          <h2 id="plan-heading">3. Do it in this order</h2>
-          <p id="plan-status" role="status"></p>
-          <ol id="steps"></ol>
-          <div id="blocked" hidden></div>
+        <section class="card plan" aria-labelledby="plan-heading">
+          <h2 id="plan-heading" class="visually-hidden">Your plan</h2>
+          <div id="verdict" class="verdict" role="status" tabindex="-1">
+            <strong id="graph-status"></strong>
+            <span id="plan-status"></span>
+          </div>
+          <div id="graph" class="graph"></div>
+          <p id="legend" class="note legend">An arrow is a document on its way from the office that issues it to the office that asks for it.</p>
+          <ol id="steps" class="steps"></ol>
+          <div id="blocked" class="blocked" hidden></div>
           <p id="step-message" role="status"></p>
-        </section>
-
-        <section class="card" aria-labelledby="loops-heading">
-          <h2 id="loops-heading">Why you were going in circles</h2>
-          <div id="loops"></div>
+          <details id="loop-details">
+            <summary>Why you were going in circles, and what to ask each office</summary>
+            <div id="loops"></div>
+          </details>
         </section>
       </div>
+
+      <section class="privacy" aria-labelledby="privacy-heading">
+        <h2 id="privacy-heading">Why this works on the open web</h2>
+        <ul>
+          <li><strong>Your checklist stays here.</strong> <span id="tick-count">It is saved in this browser only.</span></li>
+          <li><strong>Rules are public.</strong> Each office publishes one <code>requires.json</code>. Reading it tells them nothing about your documents.</li>
+          <li><strong>One office, one question.</strong> A partner receives only the question or step you approve, with just the documents it names.</li>
+        </ul>
+      </section>
       @@assistantSection@@
     </main>
+    <footer class="site-footer">A demo with made-up companies and made-up rules. It gives no legal, visa or financial advice.</footer>
   </body>
 </html>

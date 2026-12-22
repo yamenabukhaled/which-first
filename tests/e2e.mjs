@@ -180,6 +180,25 @@ try {
   await hub.click(`document.querySelector("#load")`);
   await hub.until(`!document.querySelector("#workspace").hidden`);
   assert.match(await hub.run(`document.querySelector("#plan-status").textContent`), /Still blocked/);
+  assert.equal(await hub.run(`document.querySelector("#graph-status").textContent`), "Circular loop detected");
+  for (const [preset, status, firstNode, nodes] of [
+    ["Have a job offer", "Loop broken at BrightGrid Utilities", "Harbour Lettings", 4],
+    ["Have a guarantor", "Loop broken at Harbour Lettings", "Harbour Lettings", 3],
+    ["Staying at a friend's", "Loop broken at Palm Bank", "Palm Bank", 3],
+    ["Just arrived", "Circular loop detected", "Palm Bank", 3],
+  ]) {
+    await hub.click(button(preset));
+    // The drawing must settle on what the planner says, with no arrow of the old loop left.
+    await hub.until(`document.querySelector("#graph-status").textContent === ${JSON.stringify(status)}
+      && document.querySelectorAll("#graph .node").length === ${nodes}
+      && document.querySelectorAll("#graph .edge").length === ${status.startsWith("Loop") ? nodes - 1 : nodes}
+      && !document.querySelector("#graph .edge.broken")`, `the picture of "${preset}"`);
+    assert.ok((await hub.run(`document.querySelector("#graph svg").getAttribute("aria-label")`)).includes(firstNode));
+    assert.equal(await hub.run("document.documentElement.scrollWidth > document.documentElement.clientWidth"), false, "The page scrolls sideways.");
+  }
+  await hub.click(`document.querySelector("#doc-photo_id")`); // Untick it again.
+  console.log("ok  four presets: one loop, and three breaks at three offices");
+
   await hub.click(`document.querySelector("#doc-photo_id")`);
   await hub.click(`document.querySelector("#doc-temporary_stay_letter")`);
 
@@ -236,6 +255,17 @@ try {
   for (const request of hub.requests.filter((item) => !item.url.startsWith(router))) {
     assert.ok(!JSON.stringify(request).includes(FAKE_KEY), `The key was sent to ${request.url}.`);
   }
+  // ---- Part 3: the validator page, which must not contact a partner
+  const contacted = toPartners().length;
+  await hub.send("Page.navigate", { url: `${HUB}/validator.html` });
+  await hub.until(`!!document.querySelector("#starter")?.textContent`, "the validator's script"); // Its last line fills this.
+  await hub.click(button("Load the 3-partner example"));
+  await hub.until(`document.querySelector("#result-title").textContent === "Circular loop detected" && document.querySelectorAll("#graph .node").length === 3`);
+  await hub.run(`(() => { const s = document.querySelector("#source"); s.value = '{"requires_version": 2}'; s.dispatchEvent(new Event("input")); })()`);
+  await hub.until(`document.querySelector("#files").textContent.includes("requires_version: must be 1.")`);
+  assert.equal(toPartners().length, contacted, "The validator page contacted a partner.");
+  console.log("ok  the validator finds the loop and names errors, without contacting a partner");
+
   assert.deepEqual(hub.errors, []);
   console.log("ok  the key went only to the model router, and the page logged no exception");
 } finally {

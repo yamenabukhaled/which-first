@@ -1,0 +1,10 @@
+/* Palm Bank: calm retail banking. Deep teal on warm sand, soft corners, humanist type. */
+:root { --accent: #d9a86a; --ink: #20312f; --paper: #fbf5ea; --line: #e4d6bd; --radius: 18px; --heading: Candara, Optima, "Gill Sans", "Segoe UI", sans-serif; --body: "Segoe UI", system-ui, sans-serif; }
+.masthead { background: linear-gradient(160deg, #0b5a55 0 62%, #0f6d66 62%); color: #fff; border-bottom: 6px solid var(--accent); }
+.masthead h1 { font-size: 2.6rem; font-weight: 400; }
+.masthead .bar { padding-top: 18px; }
+button:where(:not(#agent-app *)) { border-radius: 999px; padding: 11px 24px; font-weight: 600; }
+.card { box-shadow: 0 8px 24px rgb(80 60 20 / 7%); }
+.card h2 { color: var(--brand); font-size: 1.6rem; font-weight: 400; }
+.confirming .site-header { background: var(--brand); color: #fff; border-bottom: 5px solid var(--accent); }
+.confirming h1 { color: var(--brand); font-weight: 400; }

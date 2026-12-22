@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>requires.json validator - Which First?</title>
+    <meta name="description" content="Check requires.json files and find circular paperwork between organizations, in your browser.">
+    <link rel="icon" href="logo.svg">
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="js/validator-page.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="./"><img src="logo.svg" alt="" width="28" height="28"> Which First?</a>
+      <nav aria-label="Site">
+        <a href="./">Planner</a>
+        <a href="validator.html" aria-current="page">requires.json validator</a>
+        <a href="./#assistant">Assistant</a>
+      </nav>
+    </header>
+    <main>
+      <div class="tool-head">
+        <h1>Check a requires.json, find the loops</h1>
+        <p><code>requires.json</code> is one small public file that says what an organization needs, what it accepts instead, and what it issues. Paste one file, or a list of files from organizations that depend on each other.</p>
+      </div>
+
+      <div class="tool">
+        <section class="card" aria-labelledby="source-heading">
+          <h2 id="source-heading">Your JSON</h2>
+          <div class="row">
+            <button id="use-example" type="button">Load the 3-partner example</button>
+            <button id="use-starter" type="button" class="secondary">Load the starter</button>
+            <button id="clear" type="button" class="secondary">Clear</button>
+          </div>
+          <textarea id="source" spellcheck="false" autocomplete="off" aria-labelledby="source-heading" placeholder="Paste a requires.json file here, or [ file, file, … ]"></textarea>
+          <p class="note">Checked in this page as you type. Nothing is uploaded, and the example is a copy stored with this page.</p>
+        </section>
+        <section class="card" aria-labelledby="result-heading">
+          <h2 id="result-heading">Result</h2>
+          <div id="verdict" class="verdict" role="status"><strong id="result-title"></strong> <span id="result-detail"></span></div>
+          <ul id="files" class="file-list"></ul>
+          <div id="loop-choice" class="row" role="group" aria-label="Loop to show"></div>
+          <div id="graph" class="graph" hidden></div>
+          <div id="loop-words"></div>
+        </section>
+      </div>
+
+      <div class="docs">
+        <section class="card" aria-labelledby="starter-heading">
+          <h2 id="starter-heading">Starter file</h2>
+          <div class="row"><button id="copy" type="button">Copy</button> <span id="copied" role="status"></span></div>
+          <pre id="starter" tabindex="0"></pre>
+        </section>
+        <section class="card" aria-labelledby="fields-heading">
+          <h2 id="fields-heading">What each field means</h2>
+          <table>
+            <thead><tr><th scope="col">Field</th><th scope="col">Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>requires_version</code></td><td>Always <code>1</code>.</td></tr>
+              <tr><td><code>organization</code></td><td>Your <code>id</code> and readable <code>name</code>.</td></tr>
+              <tr><td><code>documents</code></td><td>A readable name for every document id you mention. Organizations that mean the same document use the same id.</td></tr>
+              <tr><td><code>services</code></td><td>What you provide, each with an <code>id</code> and a <code>name</code>.</td></tr>
+              <tr><td><code>needs</code></td><td>Documents a visitor hands over. Every entry is needed. The list may be empty.</td></tr>
+              <tr><td><code>accepts_instead</code></td><td>Optional. Any one of these can replace that document. This is what breaks loops.</td></tr>
+              <tr><td><code>issues</code></td><td>Documents the visitor holds afterwards. At least one.</td></tr>
+              <tr><td><code>exception_notes</code></td><td>Optional. Your conditions in plain words, on a service or a substitute.</td></tr>
+            </tbody>
+          </table>
+          <p>An id is lowercase letters, digits and <code>_</code>, and starts with a letter. The full rules are in the <a href="requires.schema.json">JSON Schema</a>.</p>
+          <h2>Publish it</h2>
+          <p>Serve the file as <code>/requires.json</code> on your own site, with the header <code>Access-Control-Allow-Origin: *</code>, so other sites can read it with the visitor's permission.</p>
+        </section>
+      </div>
+    </main>
+    <footer class="site-footer">The example organizations and their rules are made up.</footer>
+  </body>
+</html>

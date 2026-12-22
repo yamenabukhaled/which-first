@@ -32,20 +32,20 @@ name would send your key to the partner sites.
 
 Try this, with no AI key:
 
-1. Press **Read the rules from these 3 sites**.
-2. Tick **Photo ID** only. You are still blocked, and the page says what would help.
-3. Tick **Temporary stay letter**. The bank can now go first.
-4. Untick it and tick **Guarantor letter**, then **Job offer letter** instead. The loop breaks
-   at a different office each time.
-5. Press **Confirm at …** on step 1. The partner's own window opens (allow pop-ups). Confirm
+1. Press **Load rules from 3 independent sites**.
+2. Press **Just arrived**. The graph shows the loop, and the page says what would help.
+3. Press the other three situations. The loop breaks at a different office each time and
+   unrolls into numbered steps. Ticking documents yourself does the same.
+4. Press **Confirm at …** on step 1. The partner's own window opens (allow pop-ups). Confirm
    there, and your checklist updates.
+5. Open **requires.json validator** at the top to check your own files.
 
-| You have a photo ID and… | The loop breaks at | Order |
-| --- | --- | --- |
-| nothing else | nowhere: still blocked | |
-| Temporary stay letter | Palm Bank | bank, lease, utility |
-| Guarantor letter | Harbour Lettings | lease, utility, bank |
-| Job offer letter or payslips | BrightGrid, using the reservation's offer letter | reserve, utility, bank, lease |
+| Situation | A photo ID and… | The loop breaks at | Order |
+| --- | --- | --- | --- |
+| Just arrived | nothing else | nowhere: still blocked | |
+| Staying at a friend's | Temporary stay letter | Palm Bank | bank, lease, utility |
+| Have a guarantor | Guarantor letter | Harbour Lettings | lease, utility, bank |
+| Have a job offer | Job offer letter (or payslips) | BrightGrid, using the reservation's offer letter | reserve, utility, bank, lease |
 
 ### Use the assistants
 
@@ -64,15 +64,16 @@ close the tab.
 npm test
 ```
 
-That covers the graph engine, the demo's rules (all 1,024 possible checklists) and the built
-files. With the sites running, use a second terminal:
+That covers the graph engine, the demo's rules and the hub's picture (all 1,024 possible
+checklists), the validator and the built files. With the sites running, use a second terminal:
 
 ```shell
 npm run e2e
 npm run conformance
 ```
 
-- `e2e` drives real Chrome through the partner windows and the agent chain across two origins.
+- `e2e` drives real Chrome through the four situations, the partner windows, the validator page
+  and the agent chain across two origins.
   A small script plays the AI model, so it proves the wiring, not a real model's answers.
 - `conformance` runs the challenge's own checker on all four sites at once. It needs the
   [agentic-web](https://github.com/cognizant-ai-labs/agentic-web) repository next to this
@@ -84,8 +85,9 @@ npm run conformance
 
 ```text
 sites.config.json          each site's address, local and production
-sites/<name>/              what is unique to a site: site.json (words), requires.json (rules)
-sites/which-first/         the hub's page, planner and agent network
+sites/<name>/              what is unique to a site: site.json (words), requires.json (rules),
+                           theme.css, logo.svg and, for a partner, masthead.html (its look)
+sites/which-first/         the hub's page, planner, graph, validator page and agent network
 packages/requires-json/    the reusable part: schema, validator, loop-finder, command line tool
 packages/partner-kit/      the page, actions, bridge and agent network the 3 partners share
 packages/site-kit/         styles, assistant section and prompt rules all 4 sites share
@@ -93,6 +95,8 @@ vendor/agentify-website/   the challenge's browser runtime and tools, copied unc
 scripts/                   build, serve, conformance
 dist/<env>/<name>/         build output: one self-contained static folder per site
 ```
+
+The four situations are `presets` in `sites/which-first/site.json`.
 
 Edit the sources, then run `npm run build` again. Do not edit `dist/`. A file in
 `sites/<name>/` replaces the shared file with the same name, so a partner can have its own page.
@@ -126,7 +130,9 @@ Every entry in `needs` is needed. Any one entry in `accepts_instead` can replace
 Organizations that mean the same document must use the same id. Serve the file with
 `Access-Control-Allow-Origin: *`. See the [schema](packages/requires-json/requires.schema.json).
 
-Check files, or addresses, and list the loops between them:
+Paste a file, or a list of files, into the hub's **requires.json validator** page
+(`/validator.html`). It checks them in the browser with the same code as the planner. Or check
+files and addresses from the command line, and list the loops between them:
 
 ```shell
 npm run check-requires -- sites/palm-bank/requires.json sites/brightgrid/requires.json sites/harbour-lettings/requires.json
@@ -152,3 +158,7 @@ Never send `X-Frame-Options` or `frame-ancestors` for `bridge/`: partners load i
 - The plan is the shortest possible up to 14 reachable services. Above that it is correct but
   may include extra steps.
 - Everything in the agent networks, instructions included, is public.
+
+## License
+
+[Apache-2.0](LICENSE).

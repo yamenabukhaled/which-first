@@ -1,10 +1,10 @@
 {
   "kind": "partner",
   "brand": "Harbour Lettings",
-  "tagline": "Homes to rent, from first reservation to signed lease.",
   "network": "harbour_lettings",
   "frontAgent": "harbour_lettings_assistant",
-  "primary": "#28468f",
+  "primary": "#1b2c4f",
+  "confirmNote": "Please read this over before you agree. We are in no hurry.",
   "referencePrefix": "HL",
   "description": "Ask what you need to reserve a home or sign a lease, what we accept instead, and confirm either one.",
   "offers": "reserving a home and signing a lease: which documents each needs, which substitutes and exceptions are accepted, and the letters and agreements issued",

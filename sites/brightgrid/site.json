@@ -1,10 +1,10 @@
 {
   "kind": "partner",
   "brand": "BrightGrid Utilities",
-  "tagline": "Electricity and water, switched on the day you move in.",
   "network": "brightgrid_utilities",
   "frontAgent": "brightgrid_assistant",
-  "primary": "#8a4b08",
+  "primary": "#1c2733",
+  "confirmNote": "Check two things. Press Confirm. Power on.",
   "referencePrefix": "BG",
   "description": "Ask what you need to start electricity and water, what we accept instead, and start service.",
   "offers": "starting electricity and water at a new home: which documents it needs, which substitutes and exceptions are accepted, and the utility bill it issues",

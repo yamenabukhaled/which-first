@@ -1,0 +1,27 @@
+/* What the three partner sites share: the masthead's layout, the forms, the confirmation
+   window. Colors, type and character come from each site's theme.css. */
+.masthead .bar, .masthead .hero { max-width: 1040px; margin: 0 auto; padding: 14px 24px; }
+.masthead .bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.masthead .bar-note { margin: 0; font-size: 0.92rem; }
+.masthead .hero { padding-block: 28px 34px; }
+.masthead h1 { margin: 0 0 8px; }
+.masthead .hero p:last-child { max-width: 620px; margin: 0; font-size: 1.08rem; }
+#services { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; }
+#services .card { margin: 0; }
+#services .option .note { display: block; margin-left: 24px; }
+
+/* The window another site opens for one confirmation. Made for about 700 x 650. */
+.confirming { min-height: 100vh; display: flex; flex-direction: column; }
+.confirming .site-header { padding: 14px 28px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.confirming .address { font: 13px Consolas, Menlo, monospace; text-transform: none; letter-spacing: 0; }
+.confirming main { width: 100%; max-width: 820px; margin: 0; padding: 22px 28px; }
+.confirming h1 { font-size: 2.1rem; margin: 0 0 6px; }
+.confirming h1:focus { outline: none; }
+.confirming .exchange { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 0; }
+.confirming .exchange .card { margin: 0; padding: 16px 18px; }
+.confirming .exchange h2 { font-size: 1.05rem; margin: 0 0 8px; }
+.confirming .exchange ul { margin: 0; padding-left: 18px; }
+.confirming .exchange li + li { margin-top: 6px; }
+.confirming .actions { display: flex; gap: 12px; margin: 0 0 14px; }
+.confirming .actions button { flex: 1; padding: 13px; font-size: 1.1rem; }
+@media (max-width: 520px) { .confirming .exchange { grid-template-columns: 1fr; } }

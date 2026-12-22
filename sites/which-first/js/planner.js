@@ -35,6 +35,20 @@ export class Planner {
     return [...this.checklist.held].filter((id) => this.graph.documents.has(id));
   }
 
+  /** The change that leaves exactly these documents ticked. */
+  changeTo(documents) {
+    const { held } = this.checklist;
+    return {
+      add: documents.filter((id) => !held.has(id)),
+      remove: [...held].filter((id) => !documents.includes(id)),
+    };
+  }
+
+  holdsExactly(documents) {
+    const { add, remove } = this.changeTo(documents);
+    return !add.length && !remove.length;
+  }
+
   plan() {
     return makePlan(this.graph, this.held(), this.goals);
   }
@@ -62,7 +76,7 @@ export class Planner {
 
   /** Check a checklist change before anything happens. */
   checkChange({ add = [], remove = [] }) {
-    if (!this.graph) return { ok: false, reason: "The offices' rules are not loaded yet. The visitor must press \"Read the rules from these 3 sites\" first." };
+    if (!this.graph) return { ok: false, reason: "The offices' rules are not loaded yet. The visitor must press \"Load rules from 3 independent sites\" first." };
     const unknown = [...add, ...remove].filter((id) => !this.graph.documents.has(id));
     if (unknown.length) return { ok: false, reason: `Unknown document id: ${unknown.join(", ")}.` };
     if (add.some((id) => remove.includes(id))) return { ok: false, reason: "The same document is in both add and remove." };
@@ -77,7 +91,7 @@ export class Planner {
   describe() {
     const partners = this.partners.map(({ name, origin }) => ({ name, link: `${origin}/` }));
     if (!this.graph) {
-      return { rules_loaded: false, next: "Ask the visitor to press \"Read the rules from these 3 sites\" on this page.", partners };
+      return { rules_loaded: false, next: "Ask the visitor to press \"Load rules from 3 independent sites\" on this page.", partners };
     }
     const name = (id) => ({ id, name: this.documentName(id) });
     const serviceName = (key) => `${this.graph.services.get(key).name} (${this.partnerOf(key).name})`;
@@ -114,7 +128,7 @@ export class Planner {
         })),
         question_for_each_office: loop.questions.map((item) => ({ partner: item.partner.name, question: item.text })),
       })),
-      confirmed_in_this_visit: structuredClone(this.receipts),
+      confirmed_in_this_visit: this.receipts.map(({ service, partner, reference }) => ({ service, partner, reference })),
     };
   }
 }

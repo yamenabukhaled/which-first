@@ -1,26 +1,32 @@
 // Draws the page and handles its buttons. All decisions come from Planner.
 import { el } from "./dom.js";
+import { planScene } from "./graph-scene.js";
+import { GraphView } from "./graph-view.js";
 import { confirmWithPartner, loadRequires } from "./partners.js";
 
-const STATUS_TEXT = {
-  done: "You already have everything. Nothing left to do.",
-  clear: "There is a way through. Follow these steps from top to bottom.",
-  blocked: "Still blocked. With what you have now, no office can go first for everything you need.",
-};
 const BREAK_TEXT = { held: "you have it", obtainable: "you can get it", missing: "you don't have it" };
 
 export class HubPage {
-  constructor(planner) {
+  /**
+   * @param {Planner} planner
+   * @param {object[]} presets PRESETS from site-config.js: {name, documents}.
+   */
+  constructor(planner, presets) {
     this.planner = planner;
+    this.presets = presets;
+    this.graph = null;
     this.busy = false;
   }
 
   start() {
     document.querySelector("#sources").replaceChildren(...this.planner.partners.map((partner) => {
-      partner.statusElement = el("span", "not read yet", { className: "note" });
+      partner.statusElement = el("span", "Not contacted yet", { className: "source-status" });
       return el("li", "", {}, [
-        el("a", partner.name, { href: `${partner.origin}/`, target: "_blank", rel: "noopener" }),
-        ` (${new URL(partner.origin).host}): `,
+        el("img", "", { src: partner.logo, alt: "", width: 40, height: 40 }),
+        el("div", "", {}, [
+          el("a", partner.name, { href: `${partner.origin}/`, target: "_blank", rel: "noopener" }),
+          el("span", `${new URL(partner.origin).host}/requires.json`, { className: "address" }),
+        ]),
         partner.statusElement,
       ]);
     }));
@@ -32,13 +38,13 @@ export class HubPage {
     const button = document.querySelector("#load");
     button.disabled = true;
     const files = await Promise.all(this.planner.partners.map(async (partner) => {
-      partner.statusElement.textContent = "reading…";
+      HubPage.setSource(partner, "Reading…", "reading");
       try {
         const file = await loadRequires(partner);
-        partner.statusElement.textContent = "rules read";
+        HubPage.setSource(partner, "✓ Rules read", "read");
         return file;
       } catch (error) {
-        partner.statusElement.textContent = `could not be read: ${error.message}`;
+        HubPage.setSource(partner, `Could not be read: ${error.message}`, "failed");
         return null;
       }
     }));
@@ -48,16 +54,45 @@ export class HubPage {
       button.textContent = "Try again";
       return;
     }
-    button.textContent = "Read the rules again";
+    button.textContent = "Read again";
+    document.querySelector("#gate").classList.add("open"); // Shrinks to one line.
     this.planner.useFiles(files);
     document.querySelector("#workspace").hidden = false;
-    this.render();
+    this.graph ??= new GraphView(document.querySelector("#graph"));
+    this.render({ replay: true });
   }
 
-  render() {
+  static setSource(partner, text, state) {
+    partner.statusElement.textContent = text;
+    partner.statusElement.dataset.state = state;
+  }
+
+  render({ replay = false } = {}) {
+    const scene = planScene(this.planner);
+    this.renderPresets();
     this.renderChecklist();
-    this.renderPlan();
+    this.renderPlan(scene);
     this.renderLoops();
+    this.graph.show(scene, { replay });
+  }
+
+  renderPresets() {
+    document.querySelector("#presets").replaceChildren(...this.presets.map((preset, index) => {
+      const button = el("button", preset.name, { type: "button", className: "preset", id: `preset-${index}` });
+      button.setAttribute("aria-pressed", String(this.planner.holdsExactly(preset.documents)));
+      button.addEventListener("click", () => {
+        this.usePreset(preset);
+        document.querySelector(`#preset-${index}`).focus(); // The buttons were redrawn.
+      });
+      return button;
+    }));
+  }
+
+  /** Replace the ticks with a preset's, and play the picture from the loop onward. */
+  usePreset(preset) {
+    this.planner.checklist.change(this.planner.changeTo(preset.documents));
+    document.querySelector("#step-message").textContent = "";
+    this.render({ replay: true });
   }
 
   renderChecklist() {
@@ -76,43 +111,90 @@ export class HubPage {
       group("Things you bring", ids.filter((id) => !graph.issuers.has(id))),
       group("Things these offices issue", ids.filter((id) => graph.issuers.has(id))),
     );
+    const count = this.planner.held().length;
+    document.querySelector("#tick-count").textContent = `${count} ${count === 1 ? "tick is" : "ticks are"} saved in this browser only: the kind of document, never the document.`;
   }
 
-  renderPlan() {
+  renderPlan(scene) {
     const plan = this.planner.plan();
-    document.querySelector("#plan-status").textContent = STATUS_TEXT[plan.status];
-    document.querySelector("#steps").replaceChildren(...plan.steps.map((step, index) => this.stepItem(step, index === 0)));
+    document.querySelector("#verdict").dataset.mode = scene.mode;
+    document.querySelector("#graph-status").textContent = scene.title;
+    document.querySelector("#plan-status").textContent = scene.detail;
+    document.querySelector("#legend").hidden = scene.mode !== "loop";
+
+    // One card under each node of the line, in the same order. Without a line, only the
+    // steps that are still possible.
+    const steps = document.querySelector("#steps");
+    const doneNodes = scene.mode === "path" ? scene.nodes.filter((node) => node.state === "done") : [];
+    steps.replaceChildren(
+      ...doneNodes.map((node) => this.doneItem(node.id)),
+      ...plan.steps.map((step, index) => this.stepItem(step, index)),
+    );
+    steps.style.setProperty("--columns", Math.max(1, steps.children.length));
+    steps.hidden = !steps.children.length;
+
     const blocked = document.querySelector("#blocked");
     blocked.hidden = plan.status !== "blocked";
-    const names = (ids) => ids.map((id) => this.planner.documentName(id)).join(" and ");
+    const names = (ids) => ids.map((id) => this.planner.documentName(id)).join(" + ");
     blocked.replaceChildren(
-      el("p", `Out of reach for now: ${plan.missingGoals.map((id) => this.planner.documentName(id)).join(", ")}.`),
-      plan.unlocks.length
-        ? el("p", "Any one of these would unblock you:")
-        : el("p", "We found no small set of documents that would unblock this. Ask the offices about an exception."),
-      el("ul", "", {}, plan.unlocks.map((set) => el("li", names(set)))),
+      el("p", plan.unlocks.length
+        ? "Any one of these would unblock you. Do you have it?"
+        : "We found no small set of documents that would unblock this. Ask the offices about an exception."),
+      el("div", "", { className: "unlocks" }, plan.unlocks.map((set) => {
+        const button = el("button", `+ ${names(set)}`, { type: "button", className: "secondary" });
+        button.addEventListener("click", () => {
+          this.change({ add: set });
+          document.querySelector("#verdict").focus(); // This button is gone now.
+        });
+        return button;
+      })),
     );
   }
 
-  stepItem(step, isNext) {
+  /** The card of a service whose documents the visitor already holds. */
+  doneItem(key) {
+    const service = this.planner.graph.services.get(key);
+    const receipt = this.planner.receipts.findLast((item) => item.key === key);
+    return el("li", "", { className: "step done" }, [
+      el("p", "Done", { className: "step-number" }),
+      el("h3", service.name),
+      el("p", this.planner.partnerOf(key).name, { className: "step-partner" }),
+      el("p", "You have", { className: "step-label" }),
+      el("p", service.issues.map((id) => this.planner.documentName(id)).join(", "), { className: "issues" }),
+      ...(receipt ? [el("p", `Reference ${receipt.reference}`, { className: "note" })] : []),
+    ]);
+  }
+
+  stepItem(step, index) {
     const { planner } = this;
     const service = planner.graph.services.get(step.service);
     const partner = planner.partnerOf(step.service);
-    const item = el("li", "", {}, [el("strong", `${service.name} at ${partner.name}`)]);
-    item.append(el("ul", "", {}, [
-      ...step.uses.map((use) => {
-        const line = el("li", `Hand over: ${planner.documentName(use.document)}`);
+    const names = (ids) => ids.map((id) => planner.documentName(id)).join(", ");
+    const isNext = index === 0;
+    const item = el("li", "", { className: isNext ? "step next" : "step" }, [
+      el("p", isNext ? "Step 1 — Start here" : `Step ${index + 1}`, { className: "step-number" }),
+      el("h3", service.name),
+      el("p", partner.name, { className: "step-partner" }),
+      el("p", "Hand over", { className: "step-label" }),
+      el("ul", "", {}, step.uses.map((use) => {
+        const line = el("li", planner.documentName(use.document));
         if (use.substitute) {
-          line.append(" ", el("span", "substitute", { className: "tag" }), ` instead of ${planner.documentName(use.askedFor)}. ${use.note}`);
+          line.append(
+            " ",
+            el("span", "substitute", { className: "tag" }),
+            el("span", `Instead of ${planner.documentName(use.askedFor)}. ${use.note}`, { className: "note" }),
+          );
         }
         return line;
-      }),
-      el("li", `You get: ${step.issues.map((id) => planner.documentName(id)).join(", ")}`),
-    ]));
+      })),
+      el("p", `${partner.name} issues`, { className: "step-label" }),
+      el("p", names(step.issues), { className: "issues" }),
+    ]);
     if (isNext) {
       const button = el("button", `Confirm at ${partner.name}`, { type: "button" });
       button.addEventListener("click", () => this.confirm(step, partner, service));
-      item.append(button, el("p", `Opens ${new URL(partner.origin).host} in its own window. It receives only the names of the documents above.`, { className: "note" }));
+      item.querySelector(".step-partner").after(button); // High up, so it is in view on a small screen.
+      item.append(el("p", `Opens ${new URL(partner.origin).host}. It is told only: ${names(step.uses.map((use) => use.document))}.`, { className: "note" }));
     }
     return item;
   }
@@ -173,7 +255,7 @@ export class HubPage {
       }
       // Tick only what this service publishes that it issues, whatever the reply says.
       const reference = String(result.reference).slice(0, 40);
-      this.planner.receipts.push({ service: service.name, partner: partner.name, reference });
+      this.planner.receipts.push({ key: step.service, service: service.name, partner: partner.name, reference });
       this.planner.checklist.change({ add: service.issues });
       this.render();
       message.textContent = `${partner.name} confirmed "${service.name}". Reference ${reference}. Your checklist is updated.`;

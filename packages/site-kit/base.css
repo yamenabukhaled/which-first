@@ -1,21 +1,27 @@
-/* Plain shared styles. Phase 1 is about structure; each site gets its own look later. */
+/* Plain styles all four sites share. Each site's theme.css is added after this file, sets
+   the variables below and gives the site its own look. */
+:root { --accent: var(--brand); --ink: #1f2328; --paper: #fff; --line: #d0d7de; --radius: 8px; --heading: system-ui, sans-serif; --body: system-ui, sans-serif; }
 * { box-sizing: border-box; }
-body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1f2328; background: #fff; }
-.site-header { background: var(--brand); color: #fff; padding: 16px 24px; }
-.site-header p { margin: 0; }
-.site-header .brand { font-size: 1.4rem; font-weight: 700; }
-main { max-width: 960px; margin: 0 auto; padding: 24px; }
-h1, h2, h3 { line-height: 1.25; }
-.card { border: 1px solid #d0d7de; border-radius: 8px; padding: 16px; margin: 0 0 16px; }
+html { color-scheme: light; }
+body { margin: 0; font: 16px/1.5 var(--body); color: var(--ink); background: var(--paper); }
+main { max-width: 1040px; margin: 0 auto; padding: 24px; }
+h1, h2, h3 { font-family: var(--heading); line-height: 1.2; }
+a { color: var(--brand); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; margin: 0; font: 700 1.3rem var(--heading); color: inherit; text-decoration: none; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin: 0 0 16px; }
 .card > :first-child { margin-top: 0; }
 .note { color: #59636e; font-size: 0.92rem; }
 .error { color: #a40e26; }
 [hidden] { display: none !important; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 fieldset { border: 0; padding: 0; margin: 0 0 12px; }
 legend { font-weight: 600; padding: 0; }
 .option { display: block; padding: 4px 0; }
-button { font: inherit; padding: 8px 14px; border: 1px solid var(--brand); border-radius: 6px; background: var(--brand); color: #fff; cursor: pointer; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); }
+button { font: inherit; padding: 8px 14px; border: 1px solid var(--brand); border-radius: var(--radius); background: var(--brand); color: #fff; cursor: pointer; }
 button.secondary { background: #fff; color: var(--brand); }
+button:hover { filter: brightness(1.08); }
 button:disabled { opacity: 0.6; cursor: default; }
 .tag { display: inline-block; border: 1px solid currentColor; border-radius: 4px; padding: 0 6px; font-size: 0.8rem; }
 @media (max-width: 760px) { main { padding: 16px; } }

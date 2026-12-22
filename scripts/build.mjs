@@ -54,8 +54,13 @@ async function buildSite(name) {
   await cp(at("packages", "site-kit", "site.js"), path.join(out, "site.js"));
   if (site.kind === "partner") await cp(at("packages", "partner-kit"), out, { recursive: true });
   await cp(at("sites", name), out, { recursive: true });
-  await rm(path.join(out, "site.json"));
-  if (site.kind === "hub") await cp(at("packages", "requires-json", "requires.schema.json"), path.join(out, "requires.schema.json"));
+  if (site.kind === "hub") {
+    await cp(at("packages", "requires-json", "requires.schema.json"), path.join(out, "requires.schema.json"));
+    // Copies made now, so showing a partner's logo or the example contacts no partner.
+    for (const partner of site.partners) await cp(at("sites", partner, "logo.svg"), path.join(out, "logos", `${partner}.svg`));
+    const example = await Promise.all(site.partners.map((partner) => readJson(at("sites", partner, "requires.json"))));
+    await writeFile(path.join(out, "example-requires.json"), toJson(example));
+  }
 
   // 2. Write the files that depend on this site's settings and on the environment.
   const partners = await Promise.all((site.partners || []).map(partnerEntry));
@@ -66,17 +71,19 @@ async function buildSite(name) {
     sampleQueries: JSON.stringify(site.sampleQueries),
     linkLabels: JSON.stringify(Object.fromEntries(partners.map((partner) => [partner.network, partner.name]))),
     exceptionDeskTools: JSON.stringify(["website_get_plan", ...partners.map((partner) => partner.network)]),
+    masthead: site.kind === "partner" ? (await read(path.join(out, "masthead.html"))).trim() : "",
     assistantSection: (await read(at("packages", "site-kit", "assistant-section.html"))).trim(),
   };
   const index = path.join(out, "index.html");
   await writeFile(index, fill(await read(index), words));
   const hocon = path.join(out, `${site.network}.hocon`);
   await writeFile(hocon, fill(await read(path.join(out, "network.hocon")), words));
-  await rm(path.join(out, "network.hocon"));
+  await writeFile(path.join(out, "styles.css"), await styles(site, out));
+  // These are now part of the files above.
+  for (const file of ["site.json", "network.hocon", "theme.css", "partner.css", "masthead.html"]) await rm(path.join(out, file), { force: true });
   await writeFile(path.join(out, "agent-manifest.json"), toJson(makeManifest(site, partners)));
   await writeFile(path.join(out, "links.json"), toJson({ version: 1, networks: { [site.network]: {} } }));
   await writeFile(path.join(out, "site-config.js"), siteConfig(site, partners));
-  await writeFile(path.join(out, "styles.css"), await styles(site));
   await writeFile(path.join(out, "_headers"), headers(site, partners));
   if (site.kind === "partner") {
     const errors = validateRequires(await readJson(path.join(out, "requires.json")));
@@ -94,6 +101,7 @@ async function partnerEntry(name) {
     organization: file.organization.id,
     origin: origins[name],
     network: `${origins[name]}/${sites[name].network}`,
+    logo: `logos/${name}.svg`,
   };
 }
 
@@ -112,9 +120,11 @@ function siteConfig(site, partners) {
   add("BRAND", site.brand);
   if (site.kind === "hub") {
     add("GOALS", site.goals);
-    add("PARTNERS", partners.map(({ name, organization, origin }) => ({ name, organization, origin })));
+    add("PRESETS", site.presets);
+    add("PARTNERS", partners.map(({ name, organization, origin, logo }) => ({ name, organization, origin, logo })));
   } else {
     add("REFERENCE_PREFIX", site.referencePrefix);
+    add("CONFIRM_NOTE", site.confirmNote);
     // The exact sites that may open our confirmation window.
     add("CONFIRM_CALLERS", names.filter((name) => sites[name].kind === "hub").map((name) => origins[name]));
   }
@@ -176,10 +186,14 @@ function makeManifest(site, partners) {
   };
 }
 
-async function styles(site) {
+/** Shared styles first, then the site's own theme.css, so the theme wins. */
+async function styles(site, out) {
   const base = await read(at("packages", "site-kit", "base.css"));
   const assistant = await read(path.join(VENDOR, "templates", "assistant.css"));
-  return `:root { --brand: ${site.primary}; }\n${base}\n${assistant}\n#agent-app { --ns-primary: var(--brand); --ns-accent: var(--brand); }\n`;
+  const colors = "#agent-app { --ns-primary: var(--brand); --ns-accent: var(--brand); --ns-font: var(--body); }";
+  const partner = site.kind === "partner" ? await read(path.join(out, "partner.css")) : "";
+  const theme = await read(path.join(out, "theme.css"));
+  return [`:root { --brand: ${site.primary}; }`, base, assistant, colors, partner, theme].join("\n");
 }
 
 /** Netlify and Cloudflare Pages read this file. scripts/serve.mjs applies it locally too. */
@@ -195,10 +209,11 @@ function headers(site, partners) {
     "connect-src 'self' https: http://localhost:* http://127.0.0.1:*", `frame-src ${frames}`,
     "worker-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'",
   ].join("; ");
+  const pages = ["/", "/index.html", "/bridge/*", ...(site.kind === "hub" ? ["/validator", "/validator.html"] : [])];
   const rule = (url, name, value) => `${url}\n  ${name}: ${value}\n`;
   return [
     ...open.map((file) => rule(`/${file}`, "Access-Control-Allow-Origin", "*")),
-    ...["/", "/index.html", "/bridge/*"].map((url) => rule(url, "Content-Security-Policy", page)),
+    ...pages.map((url) => rule(url, "Content-Security-Policy", page)),
     rule("/runtime/sandbox-worker.js", "Content-Security-Policy", "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'"),
   ].join("");
 }

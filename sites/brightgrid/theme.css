@@ -1,0 +1,12 @@
+/* BrightGrid: a modern energy company. Slate and electric amber, square corners, condensed type. */
+:root { --accent: #ffb000; --ink: #1c2733; --paper: #eef1f5; --line: #c5ced9; --radius: 3px; --heading: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif; --body: "Segoe UI", Roboto, system-ui, sans-serif; }
+.masthead { color: #fff; background: linear-gradient(#ffffff0d 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, #ffffff0d 1px, transparent 1px) 0 0 / 32px 32px, #1c2733; border-bottom: 4px solid var(--accent); }
+.masthead h1 { font-size: 3rem; font-weight: 700; letter-spacing: -0.02em; color: var(--accent); }
+.masthead .brand { text-transform: uppercase; letter-spacing: 0.04em; }
+.masthead .brand span { font-weight: 300; }
+.masthead .bar-note { font-family: Consolas, Menlo, monospace; color: var(--accent); }
+.card { border-left: 5px solid var(--accent); }
+.card h2 { text-transform: uppercase; letter-spacing: 0.03em; font-size: 1.3rem; }
+button:where(:not(.secondary, #agent-app *)) { background: var(--accent); border-color: var(--accent); color: #1c2733; font-weight: 700; }
+.confirming .site-header { background: #1c2733; color: #fff; border-bottom: 5px solid var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+.confirming h1 { font-weight: 700; }

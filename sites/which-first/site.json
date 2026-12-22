@@ -17,6 +17,12 @@
     "utility_bill",
     "signed_tenancy_agreement"
   ],
+  "presets": [
+    { "name": "Just arrived", "documents": ["photo_id"] },
+    { "name": "Staying at a friend's", "documents": ["photo_id", "temporary_stay_letter"] },
+    { "name": "Have a guarantor", "documents": ["photo_id", "guarantor_letter"] },
+    { "name": "Have a job offer", "documents": ["photo_id", "job_offer_letter"] }
+  ],
   "partners": [
     "palm-bank",
     "brightgrid",
