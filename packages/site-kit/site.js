@@ -50,7 +50,7 @@ export class AssistantMount {
       if (!needsKey) {
         AssistantMount.greet();
       }
-      // For a site that arranges the panel further. The hub does, in js/assistant-setup.js.
+      // For a site that arranges the panel further. See js/assistant-setup.js.
       document.dispatchEvent(new CustomEvent("assistant-ready", { detail: { needsKey } }));
       return booted.engine;
     } catch (error) {

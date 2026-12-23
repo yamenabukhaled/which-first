@@ -1,14 +1,67 @@
-/* BrightGrid: a modern energy company. Slate and electric amber, square corners, condensed type. */
-:root { --accent: #ffb000; --ink: #1c2733; --paper: #eef1f5; --line: #c5ced9; --radius: 3px; --heading: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif; --body: "Segoe UI", Roboto, system-ui, sans-serif; }
-.masthead { color: #fff; background: linear-gradient(#ffffff0d 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, #ffffff0d 1px, transparent 1px) 0 0 / 32px 32px, #1c2733; border-bottom: 4px solid var(--accent); }
-.masthead h1 { font-size: 3rem; font-weight: 700; letter-spacing: -0.02em; color: var(--accent); }
-.masthead .brand { text-transform: uppercase; letter-spacing: 0.04em; }
-.masthead .brand span { font-weight: 300; }
-.masthead .bar-note { font-family: Consolas, Menlo, monospace; color: var(--accent); }
-.card { border-left: 5px solid var(--accent); }
-.card h2 { text-transform: uppercase; letter-spacing: 0.03em; font-size: 1.3rem; }
-button:where(:not(.secondary, #agent-app *)) { background: var(--accent); border-color: var(--accent); color: #1c2733; font-weight: 700; }
-.confirming .site-header { background: #1c2733; color: #fff; border-bottom: 5px solid var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
-.confirming h1 { font-weight: 700; }
-.confirming { --pill: #ffedc2; --pill-ink: #5a3c00; --pill-radius: 3px; }
-.confirming .slip { border-left: 4px solid var(--accent); }
+/* BrightGrid: a modern energy company. Slate and electric amber, tight corners, condensed type.
+   One wide panel: documents go in on the left, power comes out of the slate block on the right. */
+:root {
+  --accent: #ffb000; --ink: #1c2733; --ink-2: #43505e; --ink-3: #596673; --paper: #f1f4f7; --shade: 28 39 51;
+  --heading: "Barlow Semi Condensed", Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif;
+  --radius: 12px; --radius-m: 6px; --radius-s: 4px; --radius-check: 4px; --radius-button: 5px; --pill-radius: 4px;
+  --action: var(--accent); --action-ink: #1c2733; --action-hover: #ffbf33;
+  --pill: #ffedc2; --pill-ink: #5a3c00; --tint: #f7f9fb; --badge: #ffedc2; --badge-ink: #5a3c00;
+}
+.masthead .bar-back { color: #fff; background: linear-gradient(#ffffff0d 1px, transparent 1px) 50% 0 / 32px 32px, linear-gradient(90deg, #ffffff0d 1px, transparent 1px) 50% 0 / 32px 32px, #1c2733; border-bottom: 4px solid var(--accent); }
+.masthead .bar { height: 68px; }
+.masthead .brand { font-size: 1.35rem; text-transform: uppercase; letter-spacing: 0.03em; }
+.masthead .brand span span { font-weight: 400; opacity: 0.8; }
+.masthead nav a:hover { background: rgb(255 255 255 / 12%); }
+.masthead .origin { color: var(--accent); }
+.masthead .bar :focus-visible { outline-color: var(--accent); }
+.masthead .hero { padding-block: 52px 36px; }
+.masthead h1 { font-size: clamp(2.7rem, 6.2vw, 5rem); font-weight: 700; line-height: 1; letter-spacing: -0.03em; }
+.masthead h1 span { display: inline-block; }
+.masthead .hero p { margin-top: 14px; color: var(--ink-2); font-size: 1.16rem; }
+
+.service { display: grid; grid-template-columns: 1fr 420px; grid-template-rows: auto 1fr; padding: 8px; border-radius: var(--radius); }
+.service header { padding: 24px 28px 0; }
+.service h2 { font-size: 1.9rem; font-weight: 700; letter-spacing: -0.015em; }
+.bring { margin-top: 22px; padding: 0 28px 24px; }
+/* The panel's corner is 12px and its frame 8px, so the block inside turns at 4px. */
+.outcome { position: relative; grid-column: 2; grid-row: 1 / span 2; padding: 28px; border-radius: 4px; color: #fff; background: linear-gradient(#ffffff0a 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, #ffffff0a 1px, transparent 1px) 0 0 / 32px 32px, #1c2733; }
+.outcome h3 { color: #b9c5d1; }
+.outcome .earned li { padding: 9px 16px; font-size: 1.2rem; }
+/* The handoff: an arrow on the seam between the two halves. */
+.outcome::before { content: ""; position: absolute; left: -17px; top: calc(50% - 17px); width: 34px; height: 34px; border-radius: 4px; background: var(--accent); }
+.outcome::after { content: ""; position: absolute; left: -7px; top: calc(50% - 5px); width: 10px; height: 10px; border: solid var(--ink); border-width: 2.5px 2.5px 0 0; transform: rotate(45deg); }
+.outcome .status { color: #c9d3dd; }
+.service[data-state="ready"] .outcome .status { color: var(--accent); }
+.service[data-state="refused"] .outcome .status { color: #ffb3a8; }
+.outcome .quiet:hover { background: rgb(255 255 255 / 12%); }
+.outcome :focus-visible { outline-color: #fff; }
+.extras { margin-top: 40px; }
+
+/* The assistant: a full-height panel, flush with the window. Questions are a list of switches. */
+.drawer-head { padding: 16px 20px; color: #fff; background: linear-gradient(#ffffff0d 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, #ffffff0d 1px, transparent 1px) 0 0 / 32px 32px, #1c2733; border-bottom: 4px solid var(--accent); }
+.drawer-head h2 { font-weight: 700; }
+.drawer-head p { color: #c9d3dd; }
+.drawer-head :focus-visible { outline-color: var(--accent); }
+.drawer .prompts { display: grid; gap: 0; border-radius: var(--radius-m); box-shadow: var(--ring); }
+.drawer .prompts button { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; border-radius: 0; background: none; color: var(--ink); }
+.drawer .prompts button + button { border-top: 1px solid rgb(var(--shade) / 9%); }
+.drawer .prompts button::after { content: ""; flex: none; width: 7px; height: 7px; margin-right: 3px; border: solid #a86f00; border-width: 2px 2px 0 0; transform: rotate(45deg); transition: transform 140ms var(--press); }
+.drawer #ns-apply, .drawer #ns-send { background: var(--accent); color: #1c2733; font-weight: 700; }
+@media (hover: hover) and (pointer: fine) {
+  .drawer .prompts button:not(:disabled):hover { background: #fff7e3; }
+  .drawer .prompts button:hover::after { transform: translateX(3px) rotate(45deg); }
+  .drawer-head .quiet:hover { background: rgb(255 255 255 / 14%); }
+}
+
+.confirming .site-header { background: #1c2733; color: #fff; border-bottom: 4px solid var(--accent); text-transform: uppercase; letter-spacing: 0.03em; }
+.confirming h1 { font-weight: 700; letter-spacing: -0.02em; }
+.confirming .slip { border-left: 4px solid var(--accent); border-radius: 6px; }
+
+@media (max-width: 960px) {
+  .service { grid-template-columns: 1fr; grid-template-rows: none; }
+  .outcome { grid-column: 1; grid-row: auto; }
+  .outcome::before { left: 28px; top: -17px; }
+  .outcome::after { left: 40px; top: -9px; transform: rotate(135deg); }
+  .masthead .hero { padding-block: 40px 28px; }
+}
+@media (max-width: 520px) { .service header, .bring, .outcome { padding-inline: 16px; } }

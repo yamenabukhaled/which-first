@@ -14,9 +14,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 
-// The planner (parts 1 and 2) and the validator (part 3) need nothing from each other, so they
-// run side by side, each in its own Chrome. "npm run e2e validator" runs only that one.
-const PARTS = ["planner", "validator"];
+// The planner (parts 1 and 2), the validator (part 3) and the offices' own pages (part 4) need
+// nothing from each other, so they run side by side, each in its own Chrome. "npm run e2e validator" runs only that one.
+const PARTS = ["planner", "validator", "partners"];
 const part = process.argv[2];
 if (!part) {
   const codes = await Promise.all(PARTS.map((name) => new Promise((resolve) => {
@@ -148,6 +148,10 @@ async function partnerWindow(port, origin) {
   throw new Error(`No window opened at ${origin}.`);
 }
 
+// What the scripted model makes of "Our library needs a proof of address and gives a library card."
+const LIBRARY = { office: "City Library", services: [{ name: "Get a card", needs: [{ document: "Proof of address" }], gives: ["Library card"] }] };
+const POST_OFFICE = { requires_version: 1, organization: { id: "post_office", name: "Post Office" }, documents: { library_card: "Library card", proof_of_address: "Proof of address" }, services: [{ id: "register", name: "Register an address", needs: [{ document: "library_card" }], issues: ["proof_of_address"] }] };
+
 // ---- the scripted model: decides from the agent's instructions and its last tool result
 function scriptedReply({ messages, tools = [] }) {
   const system = String(messages.find((message) => message.role === "system")?.content);
@@ -163,6 +167,18 @@ function scriptedReply({ messages, tools = [] }) {
   if (system.includes("You contact partner offices")) {
     if (!results.length) return call("palm_bank", { request: "Please confirm open_account. Documents: photo_id, temporary_stay_letter." });
     return { text: `Desk result: ${results.at(-1).content}` };
+  }
+  if (system.includes("You work on the validator page")) {
+    const request = String(messages.findLast((message) => message.role === "user")?.content);
+    if (!results.length) return call("website_get_offices", {});
+    if (results.length === 1) return request.includes("open the loop")
+      ? call("website_change_rule", { office: "Post Office", ask_first: "Passport", instead_of: "Library card" })
+      : call("website_save_office", LIBRARY);
+    return { text: `Editor result: ${results.at(-1).content}` };
+  }
+  if (tools.some((tool) => tool.function.name === "rules_editor") && /library|open the loop/i.test(String(messages.findLast((message) => message.role === "user")?.content))) {
+    if (!results.length) return call("rules_editor", { request: messages.findLast((message) => message.role === "user").content });
+    return { text: `Guide: ${results.at(-1).content.includes("Loop") || results.at(-1).content.includes("loop_count") ? "the page was read" : results.at(-1).content}` };
   }
   if (results.length === 0) return call("website_get_plan", {});
   if (results.length === 1) return call("exception_desk", { request: "Palm Bank: confirm open_account with photo_id, temporary_stay_letter." });
@@ -294,6 +310,21 @@ try {
     await hub.run(`(() => { const s = document.querySelector("#provider"); s.value = "Groq"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
     assert.equal(await hub.run(`document.querySelector("#ns-router").value`), "https://api.groq.com/openai/v1");
     assert.equal((await targets(port)).length, 1, "Choosing a provider opened a tab.");
+    // Anthropic gets our model, both when it is chosen and when its key is recognized.
+    const model = () => hub.run(`document.querySelector("#ns-model").value`);
+    const setField = (id, value, event) => hub.run(`(() => { const e = document.querySelector("${id}"); e.value = "${value}"; e.dispatchEvent(new Event("${event}", { bubbles: true })); })()`);
+    await setField("#provider", "Anthropic", "change");
+    assert.equal(await model(), "claude-haiku-5-5");
+    assert.match(await hub.run(`document.querySelector("#ns-profile-hint").textContent`), /Anthropic will use claude-haiku-5-5/);
+    await setField("#provider", "Groq", "change");
+    assert.notEqual(await model(), "claude-haiku-5-5", "Another provider kept Anthropic's model.");
+    await setField("#ns-key", "sk-ant-made-up-for-this-test", "input");
+    assert.equal(await model(), "claude-haiku-5-5");
+    // A model the visitor types stays, even if they correct the key afterwards.
+    await setField("#ns-model", "claude-sonnet-5-6", "input");
+    await setField("#ns-key", "sk-ant-made-up-and-corrected", "input");
+    assert.equal(await model(), "claude-sonnet-5-6");
+    await setField("#ns-key", "", "input");
     await closeDrawer(hub);
     assert.equal(await hub.run("document.activeElement.id"), "assistant-open");
     assert.equal(toPartners().length, 0, "A partner was contacted before the visitor agreed.");
@@ -497,6 +528,47 @@ try {
     assert.equal(toPartners().length, contacted + 1);
     console.log("ok  the validator contacts only the address the visitor typed");
 
+    const typed = toPartners().length; // The address typed above was a partner's.
+    // ---- the rules editor: words -> an office -> a loop -> a rule change, each approved first
+    await hub.run(`localStorage.setItem("which-first.offices.v1", ${JSON.stringify(JSON.stringify({ texts: [JSON.stringify(POST_OFFICE)], chosen: 0, isExample: false, wantsForm: true, different: [], brought: [] }))})`);
+    await hub.send("Page.reload");
+    await hub.until(`document.querySelector("#assistant-status")?.textContent.includes("needs your AI provider key") && document.querySelectorAll("#tabs .tab").length === 1`, "the saved office");
+    await openDrawer(hub);
+    assert.match(await hub.run(`document.querySelector("#prompts").textContent`), /library card/, "The validator shows the planner's questions.");
+    await hub.run(`(() => {
+      const type = (id, value) => { const e = document.querySelector(id); e.value = value; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); };
+      type("#ns-router", ${JSON.stringify(router)}); type("#ns-model", "scripted"); type("#ns-key", ${JSON.stringify(FAKE_KEY)});
+      document.querySelector("#ns-apply").click();
+    })()`);
+    await sleep(500);
+    await hub.until(`document.querySelector("#assistant-status").textContent.includes("connected")`, "the assistant to accept the stand-in key");
+    await hub.until(DRAWER_OPEN);
+    const say = async (words) => {
+      await hub.run(`document.querySelector("#ns-input").value = ${JSON.stringify(words)}`);
+      await hub.click(`document.querySelector("#ns-send")`);
+    };
+    await say("Our library needs a proof of address and gives a library card.");
+    await hub.until(`document.querySelector(".assistant-review")?.textContent.includes("Bring: Proof of address. Leave with: Library card.")`, "the office to review");
+    assert.equal((await tabs()).length, 1, "The office was added before the visitor agreed.");
+    await hub.click(button("Leave it out"));
+    await hub.until(`document.querySelector("#ns-msgs").innerText.includes("Guide:")`);
+    assert.equal((await tabs()).length, 1, "A declined office was added.");
+    await say("Yes, add the library please.");
+    await hub.click(button("Save the office"));
+    await hub.until(title("Circular loop detected"));
+    assert.deepEqual(await tabs(), ["Post Office", "City Library"]);
+    assert.equal(await hub.run(`!!document.activeElement.closest("#assistant-drawer")`), true, "The result took the focus out of the chat.");
+    await hub.until(`document.querySelectorAll("#ns-msgs .ns-msg.bot").length >= 3 && !document.querySelector("#ns-send").disabled`);
+    await say("The post office could take a passport. Please open the loop.");
+    await hub.until(`document.querySelector(".assistant-review")?.textContent.includes("it does not accept this today")`, "the rule change to review");
+    await hub.click(button("Try the change"));
+    await hub.until(title("Loop removed"));
+    await closeDrawer(hub);
+    await hub.click(button("Undo", "document.querySelector('#change')"));
+    await hub.until(title("Circular loop detected"));
+    assert.equal(toPartners().length, typed, "The rules editor contacted a partner.");
+    console.log("ok  guide -> rules editor: an office from words, its loop, and a rule change, each approved first");
+
     // Someone with no file at all: three offices typed into the form, led by the page's questions.
     await hub.click(`document.querySelector("#clear")`);
     await hub.click(button("Fill in a form"));
@@ -531,6 +603,47 @@ try {
     await hub.until(`${title("Ready")} && localStorage.getItem("which-first.offices.v1") === null`);
     assert.equal(toPartners().length, contacted + 1);
     console.log("ok  with no file at all: the form and its questions lead to the loop, and a reload keeps it");
+  }
+  if (part === "partners") {
+    // ---- Part 4: each office's own page, used directly, with no hub and no AI
+    const FIT = "document.documentElement.scrollWidth <= document.documentElement.clientWidth";
+    for (const [site, prefix] of [["palm-bank", "PB"], ["brightgrid", "BG"], ["harbour-lettings", "HL"]]) {
+      await hub.send("Page.navigate", { url: `${origins[site]}/` });
+      await hub.until(`location.origin === ${JSON.stringify(origins[site])} && !!document.querySelector("#ns-input")`, `${site} and its assistant`);
+      await hub.until(`!!document.querySelector("#provider")`, "the assistant's settings to be tidied");
+      assert.equal(await hub.run(DRAWER_CLOSED), true, "The assistant's drawer is not closed at the start.");
+      // The last card: the document we ask for, or the one we accept instead.
+      const card = `[...document.querySelectorAll(".service")].at(-1)`;
+      const status = `${card}.querySelector(".status").textContent`;
+      await hub.click(`${card}.querySelector("[type=submit]")`);
+      assert.match(await hub.run(status), /^Still needed: Photo ID; .+ or .+\.$/);
+      assert.equal(await hub.run("document.activeElement.value"), "photo_id");
+      await hub.click(`${card}.querySelector(".conditions summary")`);
+      await hub.until(`${card}.querySelector(".conditions p").offsetHeight > 0`);
+      await hub.click(`${card}.querySelector("label")`);
+      await hub.click(`${card}.querySelector(".substitute label")`);
+      assert.equal(await hub.run(status), "That is everything we need.");
+      await hub.click(`${card}.querySelector("[type=submit]")`);
+      await hub.until(`/^Confirmed${prefix}-[A-Z2-9]{6}$/.test(document.activeElement.textContent)`, "the receipt, with the focus on it");
+      await hub.click(button("Start again"));
+      assert.equal(await hub.run(`${card}.querySelectorAll("input:checked").length`), 0);
+      // The header's link opens the published rules. Its button opens the assistant's drawer.
+      await hub.click(`document.querySelector('nav a[href="#published"]')`);
+      await hub.until(`document.querySelector("#rules").open && document.querySelectorAll("#published code").length > 3`);
+      await openDrawer(hub);
+      const question = await hub.run(`document.querySelector("#prompts button").textContent`);
+      await hub.click(`document.querySelector("#prompts button")`);
+      await hub.until(`document.activeElement.id === "ns-key"`, "an example question to lead to the key field");
+      assert.equal(await hub.run(`document.querySelector("#ns-input").value`), question);
+      await closeDrawer(hub);
+      assert.equal(await hub.run("document.activeElement.id"), "assistant-open");
+      for (const width of [1440, 1280, 1000, 390]) {
+        await hub.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+        assert.equal(await hub.run(FIT), true, `${site} scrolls sideways at ${width}px.`);
+      }
+      await hub.send("Emulation.clearDeviceMetricsOverride");
+    }
+    console.log("ok  each office's own page: what is missing, a substitute, a receipt, and the assistant's drawer");
   }
   assert.deepEqual(hub.errors, []);
   console.log(`ok  the ${part} part logged no exception`);

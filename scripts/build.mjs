@@ -50,7 +50,7 @@ async function buildSite(name) {
   // 1. Copy the shared files, then the site's own, which win when names match.
   await cp(path.join(VENDOR, "runtime"), path.join(out, "runtime"), { recursive: true });
   await cp(at("packages", "requires-json", "lib"), path.join(out, "js", "requires-json"), { recursive: true });
-  await cp(at("packages", "site-kit", "dom.js"), path.join(out, "js", "dom.js"));
+  for (const file of ["dom.js", "assistant-drawer.js", "assistant-setup.js"]) await cp(at("packages", "site-kit", file), path.join(out, "js", file));
   await cp(at("packages", "site-kit", "site.js"), path.join(out, "site.js"));
   if (site.kind === "partner") await cp(at("packages", "partner-kit"), out, { recursive: true });
   await cp(at("sites", name), out, { recursive: true });
@@ -66,17 +66,26 @@ async function buildSite(name) {
     ...site,
     ...rules,
     readTool: site.kind === "hub" ? "website_get_plan" : "website_get_requirements",
+    // The same rules for the hub's rules editor, which reads the validator page instead.
+    editor_rules: rules.grounding_rules.replaceAll("@@readTool@@", "website_get_offices"),
     sampleQueries: JSON.stringify(site.sampleQueries),
     linkLabels: JSON.stringify(Object.fromEntries(partners.map((partner) => [partner.network, partner.name]))),
     exceptionDeskTools: JSON.stringify(["website_get_plan", ...partners.map((partner) => partner.network)]),
+    host: new URL(origins[name]).host,
+    hubOrigin: origins[names.find((other) => sites[other].kind === "hub")],
+    fontLinks: (site.fonts || []).map((url) => `<link rel="stylesheet" href="${url.replaceAll("&", "&amp;")}">`).join("\n    "),
     masthead: site.kind === "partner" ? (await read(path.join(out, "masthead.html"))).trim() : "",
     // Plain links, for the hub's footer. Nothing is contacted until one is clicked.
     originLinks: partners.map(({ name: partner, origin }) => `<li><a href="${origin}/" target="_blank" rel="noopener">${partner} <span>${new URL(origin).host}</span></a></li>`).join(""),
-    // The hub has its own version, because its assistant lives in a drawer.
+    // A partner's first questions. The last sample is one it cannot help with, so it is left out.
+    askPrompts: promptButtons(site.sampleQueries.slice(0, -1)),
+    // The hub has its own version, with its own words and look.
     assistantSection: (await read(site.kind === "hub" ? at("sites", name, "assistant-section.html") : at("packages", "site-kit", "assistant-section.html"))).trim(),
   };
-  for (const page of site.kind === "hub" ? ["index.html", "validator.html"] : ["index.html"]) {
-    await writeFile(path.join(out, page), fill(await read(path.join(out, page)), words));
+  // The hub's two pages have their own words for the assistant, in site.json.
+  for (const [page, { askIntro, questions } = {}] of Object.entries(site.pages || { "index.html": undefined })) {
+    const own = questions ? { askIntro, askPrompts: promptButtons(questions) } : {};
+    await writeFile(path.join(out, page), fill(await read(path.join(out, page)), { ...words, ...own }));
   }
   const hocon = path.join(out, `${site.network}.hocon`);
   await writeFile(hocon, fill(await read(path.join(out, "network.hocon")), words));
@@ -107,6 +116,11 @@ async function partnerEntry(name) {
   };
 }
 
+/** The assistant's example questions. */
+function promptButtons(questions) {
+  return questions.map((text) => `<button type="button">${text}</button>`).join("");
+}
+
 /** Replace @@name@@ parts, twice because the assistant section and rules hold some too. */
 function fill(text, words) {
   const once = (input) => input.replace(/@@(\w+)@@/g, (whole, key) => {
@@ -127,6 +141,7 @@ function siteConfig(site, partners) {
   } else {
     add("REFERENCE_PREFIX", site.referencePrefix);
     add("CONFIRM_NOTE", site.confirmNote);
+    add("FONTS", site.fonts); // Stylesheets for the confirmation window.
     // The exact sites that may open our confirmation window.
     add("CONFIRM_CALLERS", names.filter((name) => sites[name].kind === "hub").map((name) => origins[name]));
   }
@@ -182,7 +197,7 @@ function makeManifest(site, partners) {
       module: "./site-actions.js",
       bridge: "./bridge/action-bridge.html",
       agentTools: site.kind === "hub"
-        ? ["get_plan", "update_checklist"]
+        ? ["get_plan", "update_checklist", "get_offices", "save_office", "change_rule"]
         : ["get_requirements", "check_documents", "confirm_service"],
     },
   };
@@ -206,14 +221,12 @@ function headers(site, partners) {
   const frames = partners.map((partner) => partner.origin).join(" ") || "'none'";
   // connect-src stays wide because the visitor may choose any model provider, or a model
   // server on their own computer. Scripts may come only from this site.
-  // The hub's fonts come from two font services. fontshare.com answers with addresses that
-  // have no scheme, so its entry has none either.
+  // Fonts come from two font services. fontshare.com answers with addresses that have no
+  // scheme, so its entry has none either.
   const hub = site.kind === "hub";
-  const fontStyles = hub ? " https://api.fontshare.com https://fonts.googleapis.com" : "";
-  const fontFiles = hub ? " cdn.fontshare.com https://fonts.gstatic.com" : "";
   const page = [
-    "default-src 'self'", "script-src 'self'", `style-src 'self' 'unsafe-inline'${fontStyles}`,
-    `font-src 'self'${fontFiles}`, "img-src 'self' data:",
+    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://api.fontshare.com https://fonts.googleapis.com",
+    "font-src 'self' cdn.fontshare.com https://fonts.gstatic.com", "img-src 'self' data:",
     "connect-src 'self' https: http://localhost:* http://127.0.0.1:*", `frame-src ${frames}`,
     "worker-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'",
   ].join("; ");

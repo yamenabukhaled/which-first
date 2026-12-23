@@ -1,49 +1,217 @@
-/* What the three partner sites share: the masthead's layout, the forms, the confirmation
-   window. Colors, type and character come from each site's theme.css. */
-.masthead .bar, .masthead .hero { max-width: 1040px; margin: 0 auto; padding: 14px 24px; }
-.masthead .bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.masthead .bar-note { margin: 0; font-size: 0.92rem; }
-.masthead .hero { padding-block: 28px 34px; }
-.masthead h1 { margin: 0 0 8px; }
-.masthead .hero p:last-child { max-width: 620px; margin: 0; font-size: 1.08rem; }
-#services { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; }
-#services .card { margin: 0; }
-#services .option .note { display: block; margin-left: 24px; }
+/* What the three partner sites share: how each part works and moves. Colors, type, corners
+   and the page's layout come from each site's theme.css, so no two sites look alike. */
+:root {
+  --body: Satoshi, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", Consolas, Menlo, monospace;
+  --press: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ink-2: #4b5560; --ink-3: #5f6872;
+  /* Surfaces are lifted by layered see-through shadows. The first layer is the edge.
+     --shade is the shadow's color, so it belongs to each site's canvas. */
+  --shade: 20 24 32;
+  --ring: 0 0 0 1px rgb(var(--shade) / 9%);
+  --lift: 0 0 0 1px rgb(var(--shade) / 6%), 0 1px 2px rgb(var(--shade) / 5%), 0 10px 24px -8px rgb(var(--shade) / 12%), 0 28px 48px -24px rgb(var(--shade) / 16%);
+}
+html { overflow-y: scroll; } /* Opening a part never shifts the page sideways. */
+body { font-size: 15px; -webkit-font-smoothing: antialiased; }
+code { font: 0.86em var(--mono); }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.note { color: var(--ink-3); }
+.masthead .bar, .masthead .hero, main, .site-footer { width: 100%; max-width: 1168px; margin-inline: auto; padding-inline: 24px; }
+.masthead .bar { display: flex; align-items: center; gap: 28px; height: 72px; }
+.masthead .brand { gap: 11px; margin-right: auto; line-height: 1; white-space: nowrap; }
+.masthead nav { display: flex; gap: 4px; }
+.masthead nav a { padding: 7px 11px; border-radius: var(--radius-s); color: inherit; font-size: 0.93rem; font-weight: 500; text-decoration: none; transition: background-color 140ms ease; }
+.masthead .origin { margin: 0; font-size: 0.87rem; }
+.masthead .origin span { margin-left: 6px; font: 0.8rem var(--mono); font-variant-numeric: tabular-nums; }
+.masthead h1 { margin: 0; text-wrap: balance; }
+.masthead .hero p { margin: 0; text-wrap: pretty; }
 
-/* The window another site opens for one confirmation. Made for about 700 x 650. */
-.confirming { min-height: 100vh; display: flex; flex-direction: column; }
+/* ---- Buttons. Everything that can be pressed answers on the way down. */
+button:where(:not(#agent-app *)) { min-height: 48px; padding: 11px 22px; border: 0; border-radius: var(--radius-button); font-weight: 700; transition: transform 140ms var(--press), background-color 140ms ease, box-shadow 140ms ease; }
+button:where(:not(.secondary, .quiet, #agent-app *)) { background: var(--action); color: var(--action-ink); box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 1px 2px rgb(var(--shade) / 18%), 0 8px 18px -8px rgb(var(--shade) / 34%); }
+button:where(:not(#agent-app *)):hover { filter: none; }
+button:where(:not(#agent-app *)):active:not(:disabled) { transform: scale(0.975); }
+button.quiet { background: none; color: inherit; font-weight: 500; }
+@media (hover: hover) and (pointer: fine) {
+  button:where(:not(.secondary, .quiet, #agent-app *)):not(:disabled):hover { background: var(--action-hover); }
+  button.quiet:hover, .masthead nav a:hover { background: rgb(var(--shade) / 6%); }
+}
+
+/* ---- A service: what you bring, and what you receive. */
+#services { display: grid; }
+.service { margin: 0; border: 0; box-shadow: var(--lift); }
+.service h2 { margin: 0; text-wrap: balance; }
+.service header .note { margin: 6px 0 0; font-size: 0.93rem; text-wrap: pretty; }
+.service :is(legend, h3) { margin: 0 0 10px; padding: 0; color: var(--ink-3); font: 500 0.87rem/1.4 var(--body); }
+.bring { min-width: 0; margin: 0; }
+.outcome { display: flex; flex-direction: column; align-items: flex-start; }
+.earned { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.earned li { padding: 4px 12px; border-radius: var(--pill-radius); background: var(--pill); color: var(--pill-ink); font-weight: 700; }
+.status { margin: auto 0 12px; padding-top: 18px; color: var(--ink-3); font-size: 0.9rem; line-height: 1.4; text-wrap: pretty; }
+.service[data-state="ready"] .status { color: var(--pill-ink); font-weight: 500; }
+.service[data-state="refused"] .status { color: #a40e26; font-weight: 500; }
+.outcome .actions { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.outcome .actions button[type="submit"], .outcome .confirmed { flex: 1; }
+
+/* Documents that can replace each other share one frame, with "or" on the line between. */
+.need { border-radius: var(--radius-m); background: #fff; box-shadow: var(--ring); transition: box-shadow 160ms ease; }
+.need + .need { margin-top: 10px; }
+.need:has(input:checked) { box-shadow: 0 0 0 1.5px var(--brand); }
+.doc { position: relative; border-radius: var(--radius-m); }
+.doc:not(:last-child) { border-end-start-radius: 0; border-end-end-radius: 0; }
+.doc label { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 10px 14px; border-radius: inherit; cursor: pointer; transition: background-color 140ms ease; }
+.doc .name { font-weight: 500; line-height: 1.35; }
+.doc .name small { color: var(--ink-3); font-size: 0.87rem; font-weight: 400; }
+.substitute { background: var(--tint); border-start-start-radius: 0; border-start-end-radius: 0; }
+.substitute label { padding-top: 14px; padding-bottom: 4px; min-height: 44px; }
+.or { position: absolute; z-index: 1; top: -9px; left: 12px; width: 24px; height: 18px; border-radius: 99px; background: #fff; box-shadow: var(--ring); color: var(--ink-2); font-size: 0.75rem; font-weight: 500; line-height: 17px; text-align: center; }
+.badge { flex: none; margin-left: auto; padding: 2px 9px; border-radius: var(--pill-radius); background: var(--badge); color: var(--badge-ink); font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
+.bring:disabled .doc label { cursor: default; }
+.bring:disabled .doc:has(input:not(:checked)) label { opacity: 0.5; }
+@media (hover: hover) and (pointer: fine) { .bring:not(:disabled) .doc label:hover { background: rgb(var(--shade) / 3.5%); } }
+
+.doc input { appearance: none; position: relative; flex: none; width: 20px; height: 20px; margin: 0; border-radius: var(--radius-check); background: #fff; box-shadow: inset 0 0 0 1.5px rgb(var(--shade) / 42%); cursor: inherit; transition: background-color 120ms ease, box-shadow 120ms ease, transform 140ms var(--press); }
+.doc input::after { content: ""; position: absolute; left: 7px; top: 3.5px; width: 5px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); clip-path: inset(-2px 100% -2px -2px); transition: clip-path 180ms var(--press); }
+.doc input:checked { background: var(--brand); box-shadow: none; }
+.doc input:checked::after { clip-path: inset(-2px); }
+.doc label:active input:not(:disabled) { transform: scale(0.9); }
+
+/* ---- Parts that open. */
+summary { cursor: pointer; }
+.conditions { padding: 0 14px 11px 46px; interpolate-size: allow-keywords; }
+.conditions summary { display: inline-flex; align-items: center; gap: 7px; padding: 2px 0; color: var(--badge-ink); font-size: 0.87rem; font-weight: 500; list-style: none; }
+.conditions p { margin: 0; padding: 4px 0 2px; color: var(--ink-2); font-size: 0.9rem; line-height: 1.45; text-wrap: pretty; }
+.conditions::details-content { height: 0; opacity: 0; overflow: clip; transition: height 200ms var(--press), opacity 160ms ease, content-visibility 200ms allow-discrete; }
+.conditions[open]::details-content { height: auto; opacity: 1; }
+.fold { border-top: 1px solid rgb(var(--shade) / 11%); }
+.fold:last-child { border-bottom: 1px solid rgb(var(--shade) / 11%); }
+.fold > summary { display: flex; align-items: baseline; gap: 4px 14px; padding: 15px 2px; list-style: none; }
+.fold > summary h2 { margin: 0; font: 700 1rem/1.4 var(--body); letter-spacing: 0; }
+.fold > summary small { margin-right: auto; color: var(--ink-3); font-size: 0.9rem; }
+summary::-webkit-details-marker { display: none; }
+:is(.fold, .conditions) > summary::after { content: ""; flex: none; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: translateY(-2px) rotate(45deg); transition: transform 200ms var(--press); }
+:is(.fold, .conditions)[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
+/* The contents arrive under a row that stays put. The height does not animate, so the
+   header's link can scroll to them at once. */
+.fold-body { padding: 4px 2px 26px; transition: opacity 180ms ease, transform 220ms var(--press); }
+@starting-style { .fold[open] > .fold-body { opacity: 0; transform: translateY(-6px); } }
+@media (hover: hover) and (pointer: fine) { .fold > summary:hover h2, .conditions summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; } }
+.published { display: grid; gap: 12px; margin: 0; }
+.published > div { display: grid; grid-template-columns: 150px 1fr; gap: 4px 18px; }
+.published dt { color: var(--ink-3); }
+.published dd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.published dd a { font: 0.9rem var(--mono); }
+.published code { padding: 2px 8px; border-radius: var(--radius-s); background: rgb(var(--shade) / 6%); }
+
+.site-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 32px; padding-block: 22px 32px; color: var(--ink-3); font-size: 0.87rem; }
+.site-footer p { margin: 0; }
+.site-footer a { color: inherit; text-underline-offset: 3px; }
+
+/* ---- The assistant's drawer. The runtime builds what is inside #agent-app. Each theme.css
+   sets the drawer's place, its head and how the example questions look. */
+.ask-button { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; padding: 8px 16px; font-size: 0.93rem; white-space: nowrap; }
+.scrim { position: fixed; inset: 0; z-index: 40; background: rgb(var(--shade) / 26%); opacity: 0; pointer-events: none; transition: opacity 220ms ease; }
+.drawer { position: fixed; z-index: 41; inset: 0 0 0 auto; display: flex; flex-direction: column; width: min(460px, 100vw); overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgb(var(--shade) / 8%), 0 8px 20px -6px rgb(var(--shade) / 14%), 0 28px 64px -16px rgb(var(--shade) / 30%); visibility: hidden; transform: translateX(calc(100% + 40px)); transition: transform 240ms var(--ease-drawer), visibility 0s 240ms; }
+.assistant-open .scrim { opacity: 1; pointer-events: auto; }
+.assistant-open .drawer { visibility: visible; transform: none; transition: transform 360ms var(--ease-drawer), visibility 0s; }
+.drawer-head { flex: none; display: flex; align-items: center; gap: 13px; padding: 18px 20px; }
+.drawer-head img { flex: none; }
+.drawer-head > div { flex: 1; min-width: 0; }
+.drawer-head h2 { margin: 0; font-size: 1.5rem; line-height: 1.15; letter-spacing: -0.01em; }
+.drawer-head p { margin: 3px 0 0; font-size: 0.93rem; }
+#assistant-close { align-self: flex-start; display: grid; place-items: center; width: 40px; min-height: 40px; margin: -4px -8px 0 0; padding: 0; }
+#assistant-close path { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.assistant { flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0; padding: 18px 20px 20px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgb(var(--shade) / 24%) transparent; }
+:is(.assistant, #agent-app) > * { flex: none; } /* The drawer scrolls. Nothing in it is squeezed. */
+#assistant-status { margin: 0 0 12px; color: var(--ink-3); font-size: 0.87rem; }
+/* The key form, or the greeting in the chat, says this already. Screen readers still hear it. */
+#assistant-status:is([data-state="needs-key"], [data-state="ready"]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.assistant:not(:has(#assistant-status:is([data-state="needs-key"], [data-state="ready"]))) :is(.prompts, .fold) { display: none; }
+.assistant:has(.ns-msg.user) .prompts { display: none; }
+.prompts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.prompts button { min-height: 40px; padding: 8px 14px; background: var(--pill); color: var(--pill-ink); box-shadow: none; font-size: 0.93rem; font-weight: 500; line-height: 1.35; text-align: left; }
+.assistant-note { margin: auto 0 0; padding-top: 18px; color: var(--ink-3); font-size: 0.87rem; }
+
+#agent-app { --ns-fg: var(--ink); --ns-border: rgb(var(--shade) / 14%); --ns-msgbg: rgb(var(--shade) / 5%); --ns-muted: var(--ink-3); --ns-panelbg: #fff; --ns-radius: var(--radius-m); display: flex; flex-direction: column; min-width: 0; }
+#agent-app :is(input, select, textarea, .ns-anode) { font-family: inherit; }
+#agent-app.ns-composed-app [data-ns-slot="chat"] { height: max(320px, calc(100dvh - 330px)); margin-bottom: 16px; }
+#agent-app.ns-composed-app [data-ns-slot="chat"] > .ns-chat { min-height: 0; border-radius: var(--radius-m); }
+/* Before there is a key or a conversation, the chat is only its message box. */
+.assistant:has(#assistant-status[data-state="needs-key"]) #agent-app.ns-composed-app [data-ns-slot="chat"] { height: auto; max-height: 420px; }
+.assistant:has(#assistant-status[data-state="needs-key"]) :is(#ns-newchat, .ns-action-status, .ns-msgs:not(:has(.ns-msg ~ .ns-msg))) { display: none; }
+.assistant:has(#assistant-status[data-state="needs-key"]) .ns-chat { border: 0; background: none; overflow: visible; }
+.assistant:has(#assistant-status[data-state="needs-key"]) .ns-inputbar { padding: 0; border-top: 0; }
+#agent-app #ns-input { min-height: 46px; padding: 10px 14px; border-radius: var(--radius-m); background: #fff; }
+#agent-app :is(#ns-send, #ns-newchat) { min-height: 46px; border-radius: var(--radius-button); }
+#agent-app .ns-inputbar { flex-wrap: nowrap; }
+#agent-app #ns-input { flex: 1; min-width: 0; }
+#agent-app #ns-newchat { flex: none; padding-inline: 12px; font-size: 0.87rem; white-space: nowrap; }
+.drawer .ns-header { border-bottom: 0; padding: 0 0 10px; }
+.drawer .ns-title, .drawer :is(.ns-or, .ns-in-use, .ns-key-help > strong), .drawer .ns-hint:empty { display: none; }
+.drawer .ns-llmbadge { margin: 0 auto 0 0; font-weight: 500; }
+
+/* The parts of the drawer that open. 260ms is FOLD_TIME in js/assistant-drawer.js. */
+.drawer .fold > summary { color: var(--ink); font-size: inherit; align-items: center; justify-content: space-between; flex-wrap: nowrap; padding: 13px 2px; }
+.drawer .fold > summary :is(strong, small) { display: block; width: auto; font-size: 0.93rem; }
+.drawer .fold > summary small { font-size: 0.85rem; }
+.drawer .fold > [data-ns-slot] { padding: 2px 2px 16px; }
+.drawer details { interpolate-size: allow-keywords; }
+.drawer details::details-content { height: 0; opacity: 0; overflow: clip; overflow-clip-margin: 3px; transition: height 260ms var(--press), opacity 200ms ease, content-visibility 260ms allow-discrete; }
+/* Visible at once when opening, or the runtime could not move the focus into it. */
+.drawer details[open]::details-content { height: auto; opacity: 1; transition: height 260ms var(--press), opacity 200ms ease; }
+#behind .ns-agents { padding: 0; border: 0; background: none; }
+
+/* The settings. js/assistant-setup.js puts the runtime's own fields in this order. */
+.drawer .ns-settings-body { gap: 10px; padding: 0; }
+.drawer .ns-settings-body label { gap: 4px; margin: 0; color: var(--ink-2); font-size: 0.85rem; font-weight: 500; }
+.drawer .fold .ns-settings-body :is(input, select) { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid rgb(var(--shade) / 24%); border-radius: var(--radius-m); background: #fff; color: var(--ink); font-size: 0.93rem; }
+.drawer .ns-settings-body button { min-height: 40px; padding: 9px 14px; border-radius: var(--radius-button); font-weight: 500; }
+.drawer .ns-settings-body button.ghost { background: #fff; color: var(--ink); }
+.drawer .ns-settings-body p.ns-hint { margin: -4px 0 0; }
+.drawer .ns-hint { font-size: 0.82rem; line-height: 1.42; }
+.drawer .ns-start-actions #ns-apply { width: 100%; font-size: 0.93rem; }
+.drawer :is(.key-help, .ns-settings-advanced) { margin: 0; padding-top: 10px; border-top: 1px solid rgb(var(--shade) / 11%); }
+.drawer :is(.key-help, .ns-settings-advanced) > summary { padding: 0; color: var(--ink-2); font-size: 0.87rem; font-weight: 500; }
+.key-help-body, .drawer .ns-settings-advanced-body { display: flex; flex-direction: column; gap: 10px; padding: 10px 1px 2px; font-size: 0.85rem; }
+.drawer .ns-key-help { padding: 0; border: 0; background: none; }
+.drawer .ns-key-providers a { border-color: var(--ns-border); border-radius: var(--radius-m); color: var(--ink); }
+.connect { display: flex; flex-wrap: wrap; gap: 6px; }
+.key-help-body p.ns-hint { margin: 0; }
+.assistant-review { border: 0; border-radius: var(--radius); box-shadow: var(--lift); font-family: var(--body); }
+body > dialog h2 { font-family: var(--heading); }
+.assistant-review button { min-height: 44px; }
+.assistant-review .assistant-decline { border: 0; box-shadow: var(--ring); }
+
+/* ---- The window another site opens for one confirmation. Made for about 700 x 650. */
+.confirming { min-height: 100vh; display: flex; flex-direction: column; font-size: 16px; }
 .confirming .site-header { padding: 14px 28px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.confirming .address { font: 13px Consolas, Menlo, monospace; text-transform: none; letter-spacing: 0; }
+.confirming .address { font: 13px var(--mono); text-transform: none; letter-spacing: 0; }
 .confirming main { width: 100%; max-width: 700px; margin: 0 auto; padding: 24px 28px; }
 .confirming h1 { font-size: 2.1rem; margin: 0 0 6px; text-wrap: balance; }
-.confirming :is(h1, .confirmed):focus { outline: none; }
+:is(.confirming h1, .confirmed):focus { outline: none; }
 .confirming .lead { margin: 0; text-wrap: pretty; }
 
-/* The slip: what you show, then what you receive. The shadows are the edge. Each theme.css
-   adds its own mark and sets the pill: --pill, --pill-ink and --pill-radius. */
-.confirming { --press: cubic-bezier(0.23, 1, 0.32, 1); }
-.confirming .slip { margin: 20px 0 16px; padding: 4px 22px; border: 0; box-shadow: 0 0 0 1px rgb(20 24 32 / 6%), 0 1px 2px rgb(20 24 32 / 5%), 0 10px 24px -8px rgb(20 24 32 / 12%), 0 28px 48px -24px rgb(20 24 32 / 16%); }
+/* The slip: what you show, then what you receive. */
+.confirming .slip { margin: 20px 0 16px; padding: 4px 22px; border: 0; box-shadow: var(--lift); }
 .confirming .slip > div { display: grid; grid-template-columns: 136px 1fr; gap: 4px 18px; padding: 16px 0; }
-.confirming .slip > div + div { border-top: 1px solid rgb(20 24 32 / 8%); }
-.confirming dt { padding-top: 2px; color: #59636e; font-size: 0.92rem; }
+.confirming .slip > div + div { border-top: 1px solid rgb(var(--shade) / 8%); }
+.confirming dt { padding-top: 2px; color: var(--ink-3); font-size: 0.92rem; }
 .confirming dd { margin: 0; }
 .confirming .slip ul { margin: 0; padding: 0; list-style: none; }
-.confirming .slip li { font-weight: 600; }
+.confirming .slip li { font-weight: 700; }
 .confirming .slip li + li { margin-top: 8px; }
 .confirming .slip li .note { display: block; font-weight: 400; line-height: 1.4; }
-.confirming .slip .earned { display: flex; flex-wrap: wrap; gap: 8px; }
 .confirming .slip:has(.earned) > div:last-child dt { padding-top: 5px; }
-.confirming .slip .earned li { margin: 0; padding: 4px 12px; border-radius: var(--pill-radius); background: var(--pill); color: var(--pill-ink); }
+.confirming .slip .earned li { margin: 0; }
 
 .confirming .actions { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; margin: 0 0 14px; }
-.confirming .actions button, .confirmed { min-height: 52px; padding: 12px 16px; font-size: 1.05rem; }
-.confirming .actions button { transition: transform 140ms var(--press), box-shadow 140ms ease; box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 1px 2px rgb(20 24 32 / 18%), 0 8px 18px -8px rgb(20 24 32 / 34%); }
-.confirming .actions .secondary { border-color: transparent; box-shadow: 0 0 0 1px rgb(20 24 32 / 12%), 0 1px 2px rgb(20 24 32 / 6%); }
-.confirming .actions button:active:not(:disabled) { transform: scale(0.975); box-shadow: 0 0 0 1px rgb(20 24 32 / 10%); }
+.confirming .actions button, .confirming .confirmed { min-height: 52px; padding: 12px 16px; font-size: 1.05rem; }
+.confirming .actions .secondary { color: var(--ink); box-shadow: 0 0 0 1px rgb(var(--shade) / 12%), 0 1px 2px rgb(var(--shade) / 6%); }
 
-/* Shown for a moment before the window closes. */
-.confirmed { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; border-radius: var(--pill-radius); background: var(--pill); color: var(--pill-ink); transition: opacity 160ms ease, transform 220ms var(--press); }
-.confirmed .reference { font: 0.95rem Consolas, Menlo, monospace; }
+/* The receipt. In the window it shows for a moment, on the page it stays. */
+.confirmed { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; margin: 0; padding: 8px 16px; border-radius: var(--radius-button); background: var(--pill); color: var(--pill-ink); transition: opacity 160ms ease, transform 220ms var(--press); }
+.confirmed .reference { font: 0.95rem var(--mono); font-variant-numeric: tabular-nums; }
 .tick { position: relative; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--pill-ink); transition: transform 260ms var(--press); }
 .tick::after { content: ""; position: absolute; left: 9px; top: 5px; width: 6px; height: 11px; border: solid var(--pill); border-width: 0 2px 2px 0; transform: rotate(45deg); clip-path: inset(-2px); transition: clip-path 260ms 80ms var(--press); }
 @starting-style {
@@ -51,8 +219,27 @@
   .tick { transform: scale(0.8); }
   .tick::after { clip-path: inset(-2px 100% -2px -2px); }
 }
-@media (max-width: 520px) { .confirming .slip > div { grid-template-columns: 1fr; } }
+
+@media (max-width: 760px) {
+  .masthead .bar, .masthead .hero, main, .site-footer { padding-inline: 16px; }
+  .masthead .origin { display: none; }
+  .fold > summary { flex-wrap: wrap; }
+  .fold > summary small { order: 2; width: 100%; }
+  .fold > summary h2 { margin-right: auto; }
+}
+@media (max-width: 520px) {
+  .masthead nav { display: none; } /* The published rules are further down the page. */
+  .masthead .bar { gap: 12px; }
+  .confirming .slip > div, .published > div { grid-template-columns: 1fr; }
+  .doc label { flex-wrap: wrap; }
+  .doc .name { flex: 1; }
+  .badge { margin-left: 32px; }
+}
+/* Less motion: colors still change, nothing moves. */
 @media (prefers-reduced-motion: reduce) {
-  .confirming .actions button, .confirmed, .tick, .tick::after { transition-property: opacity, box-shadow; }
-  .confirming .actions button:active:not(:disabled) { transform: none; }
+  button, .confirmed, .tick, .tick::after, .fold-body, .doc input, .doc input::after, summary::after { transition-property: opacity, background-color, box-shadow !important; }
+  .conditions::details-content, .drawer details::details-content { transition: opacity 160ms ease !important; }
+  .drawer { transform: none; opacity: 0; transition: opacity 160ms ease, visibility 0s 160ms; }
+  .assistant-open .drawer { opacity: 1; transition: opacity 160ms ease, visibility 0s; }
+  button:active:not(:disabled), .doc label:active input { transform: none !important; }
 }

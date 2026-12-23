@@ -621,3 +621,7 @@ button.error-text { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 7px
   .assistant-open .drawer { opacity: 1; transition: opacity 160ms ease, visibility 0s; }
 }
 @media (prefers-reduced-transparency: reduce) { .site-header { background: var(--paper); backdrop-filter: none; } .glance { background: #fff; } }
+
+/* The question before the assistant changes something. */
+dialog.assistant-review { border: 0; border-radius: 18px; box-shadow: 0 24px 60px rgb(17 17 19 / 28%); font-family: var(--body); }
+dialog.assistant-review > button { margin: 4px 4px 0 0; border-radius: 10px; font-family: inherit; }

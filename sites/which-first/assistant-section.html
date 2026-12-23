@@ -1,13 +1,9 @@
 <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
   <h2 id="assistant-heading">Ask @@brand@@</h2>
-  <p class="assistant-intro">The planner works without AI. The assistant answers your questions and can ask an office about exceptions.</p>
+  <p class="assistant-intro">@@askIntro@@</p>
   <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
   <!-- js/assistant-setup.js makes these fill the message box. -->
-  <div id="prompts" class="prompts" role="group" aria-label="Example questions">
-    <button type="button">What should I do first?</button>
-    <button type="button">Why am I going in circles?</button>
-    <button type="button">Ask Palm Bank what it accepts instead of a utility bill.</button>
-  </div>
+  <div id="prompts" class="prompts" role="group" aria-label="Example questions">@@askPrompts@@</div>
   <!-- The runtime fills each data-ns-slot. It also supports a <details> around a slot. -->
   <div id="agent-app">
     <div data-ns-slot="chat"></div>

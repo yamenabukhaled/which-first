@@ -1,14 +1,32 @@
-<section id="assistant" class="assistant" aria-labelledby="assistant-heading">
-  <h2 id="assistant-heading">Ask @@brand@@</h2>
-  <p>@@description@@</p>
-  <p class="assistant-note">Optional: this page works without it. The assistant needs your own AI provider key. Your messages and this page's data go to the provider you choose in the assistant's settings, and nowhere else unless you approve it.</p>
-  <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-  <div id="agent-app">
-    <div data-ns-slot="header"></div>
-    <div class="assistant-panels">
-      <div data-ns-slot="chat"></div>
-      <div data-ns-slot="agents"></div>
+<!-- A partner site's assistant. js/assistant-drawer.js opens it. The panel is in the page all
+     the time, because the runtime needs it. Each theme.css gives the drawer its own look. -->
+<div id="assistant-scrim" class="scrim"></div>
+<div id="assistant-drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="assistant-heading" inert>
+  <header class="drawer-head">
+    <img src="logo.svg" alt="" width="40" height="40">
+    <div>
+      <h2 id="assistant-heading">@@askTitle@@</h2>
+      <p>@@askIntro@@</p>
     </div>
-    <div data-ns-slot="settings"></div>
-  </div>
-</section>
+    <button id="assistant-close" class="quiet" type="button" aria-label="Close the assistant"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+  </header>
+  <section id="assistant" class="assistant" aria-label="Assistant">
+    <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+    <!-- js/assistant-setup.js makes these fill the message box. -->
+    <div id="prompts" class="prompts" role="group" aria-label="Example questions">@@askPrompts@@</div>
+    <!-- The runtime fills each data-ns-slot. It also supports a <details> around a slot. -->
+    <div id="agent-app">
+      <div data-ns-slot="chat"></div>
+      <details class="ns-settings fold">
+        <summary><span><strong id="setup-title">Connect an AI model</strong> <small id="setup-detail">AI model settings, with your own key</small></span></summary>
+        <div data-ns-slot="settings"></div>
+      </details>
+      <details id="behind" class="fold">
+        <summary><span><strong>Behind the scenes</strong> <small>The agent, and a developer log</small></span></summary>
+        <div data-ns-slot="header"></div>
+        <div data-ns-slot="agents"></div>
+      </details>
+    </div>
+    <p class="assistant-note">This is an AI assistant, and it is optional: the page works without it.</p>
+  </section>
+</div>

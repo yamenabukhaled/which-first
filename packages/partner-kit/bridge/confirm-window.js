@@ -1,7 +1,7 @@
 // The confirmation another site opens in our own window. The visitor sees our address,
 // reads what will happen and decides here. The other site only gets the result.
 import { el } from "../js/dom.js";
-import { BRAND, CONFIRM_NOTE } from "../site-config.js";
+import { BRAND, CONFIRM_NOTE, FONTS } from "../site-config.js";
 
 const CONFIRMED_TIME = 1000; // How long the confirmed state shows, in milliseconds.
 
@@ -23,7 +23,7 @@ export class ConfirmWindow {
 
   show(check, resolve) {
     document.title = `${BRAND}: confirm`;
-    document.head.append(el("link", "", { rel: "stylesheet", href: new URL("../styles.css", import.meta.url).href }));
+    for (const href of [...FONTS, new URL("../styles.css", import.meta.url).href]) document.head.append(el("link", "", { rel: "stylesheet", href }));
     document.head.append(el("link", "", { rel: "icon", href: new URL("../logo.svg", import.meta.url).href }));
     const heading = el("h1", `${check.service}?`, { tabIndex: -1 });
     const confirm = el("button", `Confirm at ${BRAND}`, { type: "button" });

@@ -4,6 +4,13 @@
   "network": "brightgrid_utilities",
   "frontAgent": "brightgrid_assistant",
   "primary": "#1c2733",
+  "tagline": "Electricity / Water",
+  "fonts": [
+    "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap",
+    "https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+  ],
+  "askTitle": "Ask BrightGrid",
+  "askIntro": "Short questions. Straight answers.",
   "confirmNote": "Check two things. Press Confirm. Power on.",
   "referencePrefix": "BG",
   "description": "Ask what you need to start electricity and water, what we accept instead, and start service.",

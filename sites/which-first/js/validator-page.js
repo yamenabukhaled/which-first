@@ -1,7 +1,8 @@
 // The validator page: offices on the left, as a form or as requires.json, and what they add up to
 // on the right. It always answers three questions: what is wrong, where, and what to do next.
-import { connectInputs, settle } from "./add-files.js";
+import { App } from "../app.js";
 import { PARTNERS } from "../site-config.js";
+import { connectInputs, settle } from "./add-files.js";
 import { el } from "./dom.js";
 import { EXAMPLES } from "./examples.js";
 import { fixAll, missingAnswers } from "./file-errors.js";
@@ -10,6 +11,7 @@ import { loopPicture, shortName } from "./graph-scene.js";
 import { GraphView } from "./graph-view.js";
 import { findFixes, findOpenings, fixedScene, tryDocument } from "./loop-fixes.js";
 import { loopSummary } from "./loop-summary.js";
+import { describeOffices, officeDetails, planOffice, planRuleChange } from "./office-assistant.js";
 import { newOffice } from "./office-data.js";
 import { checkFiles, describePair, findLookalikes, mergeDocument, officeName, sharedId, visitOrder } from "./office-files.js";
 import { OfficeForm } from "./office-form.js";
@@ -523,7 +525,10 @@ function showResult() {
   if (top >= find(".site-header").offsetHeight && bottom <= innerHeight) return;
   find("#result").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
-const focusVerdict = () => find("#verdict").focus({ preventScroll: true });
+/** Not while the assistant's drawer is open: the visitor is typing there. */
+function focusVerdict() {
+  if (find("#assistant-drawer").inert) find("#verdict").focus({ preventScroll: true });
+}
 
 // There, a bar at the bottom says what was found for as long as the result is out of sight.
 new IntersectionObserver(([entry]) => { document.body.dataset.resultSeen = String(entry.isIntersecting); }).observe(find("#verdict"));
@@ -696,6 +701,67 @@ find("#copy").addEventListener("click", async () => {
     find("#copied").textContent = "";
   }, copied ? COPIED_TIME : 6000);
 });
+
+// ---- the assistant
+// site-actions.js offers these to the agents. A change uses the same functions as the page's own
+// buttons, so it shows the same result and has the same Undo.
+const officeTexts = () => tabs.filled().map((entry) => entry.text);
+
+/** The visitor's own office makes room for itself, as an opened file does. */
+function officePlan(args) {
+  const plan = planOffice(officeTexts(), args);
+  if (!plan.ok || !isExample || plan.index >= 0) return { ...plan, closesExample: false };
+  return { ...planOffice([], args), closesExample: true };
+}
+
+App.validator = {
+  describe: () => describeOffices(officeTexts(), { isExample, different: differentDocuments, brought: broughtAlong }),
+  /** What saving would do: readable details for the dialog, or {refusal}. */
+  reviewOffice(args) {
+    const plan = officePlan(args);
+    if (!plan.ok) return { refusal: plan.reason };
+    return { ...officeDetails(plan), ...(plan.closesExample && { "The example": "Closes to make room. Undo brings it back." }) };
+  },
+  saveOffice(args) {
+    const plan = officePlan(args);
+    if (!plan.ok) return plan;
+    settle();
+    wantsForm = true;
+    if (plan.index >= 0) {
+      isExample = false; // An edited example is the visitor's own.
+      putTexts(officeTexts().map((text, index) => (index === plan.index ? plan.text : text)), plan.index);
+    } else {
+      remember();
+      if (plan.closesExample) {
+        tabs.set([]);
+        forgetAnswers();
+      }
+      isExample = false;
+      tabs.add([plan.text]);
+      check();
+      showResult();
+    }
+    return { ok: true, ...this.describe() };
+  },
+  reviewRule(args) {
+    const plan = planRuleChange(officeTexts(), args);
+    if (!plan.ok) return { refusal: plan.reason };
+    const { fix, isNew } = plan;
+    const named = (id) => fix.office.documents[id];
+    return {
+      Office: fix.office.organization.name,
+      "Asks first for": named(fix.substitute) + (isNew ? " (it does not accept this today)" : ""),
+      "Still accepts": named(fix.askedFor),
+      Result: fix.loopsLeft ? `${count(fix.loopsLeft, "loop")} left` : "The loop opens",
+    };
+  },
+  changeRule(args) {
+    const plan = planRuleChange(officeTexts(), args);
+    if (!plan.ok) return plan;
+    applyFix(plan.files, plan.fix, plan.graph, plan.edges);
+    return { ok: true, note: "A suggestion until the office agrees. The visitor can copy a summary on the page.", ...this.describe() };
+  },
+};
 
 find("#starter").textContent = TEMPLATE;
 openSaved();

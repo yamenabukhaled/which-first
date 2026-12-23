@@ -7,6 +7,7 @@ import { Planner } from "./js/planner.js";
 import { GOALS, PARTNERS, PRESETS } from "./site-config.js";
 
 export class App {
+  static validator = null; // js/validator-page.js sets this on validator.html.
   static page = new HubPage(new Planner(PARTNERS, GOALS, new Checklist(localStorage)), PRESETS);
 }
 

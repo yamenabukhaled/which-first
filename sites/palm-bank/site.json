@@ -4,6 +4,13 @@
   "network": "palm_bank",
   "frontAgent": "palm_bank_assistant",
   "primary": "#0b5a55",
+  "tagline": "Everyday accounts, gently explained.",
+  "fonts": [
+    "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap",
+    "https://fonts.googleapis.com/css2?family=Marcellus&family=JetBrains+Mono:wght@400;500&display=swap"
+  ],
+  "askTitle": "Ask Palm Bank",
+  "askIntro": "No question is too small.",
   "confirmNote": "Take your time. Nothing happens until you press Confirm.",
   "referencePrefix": "PB",
   "description": "Ask what you need to open a Palm Bank account, what we accept instead, and open one.",

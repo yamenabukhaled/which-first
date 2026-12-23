@@ -12,6 +12,24 @@
     "Ask Palm Bank what it accepts instead of a utility bill.",
     "Which visa do I need?"
   ],
+  "pages": {
+    "index.html": {
+      "askIntro": "The planner works without AI. The assistant answers your questions and can ask an office about exceptions.",
+      "questions": [
+        "What should I do first?",
+        "Why am I going in circles?",
+        "Ask Palm Bank what it accepts instead of a utility bill."
+      ]
+    },
+    "validator.html": {
+      "askIntro": "The form works without AI. The assistant can fill it in from your words, and explain what the page found.",
+      "questions": [
+        "Our library needs a student ID and proof of address, and gives a library card. Add it.",
+        "Why is there a loop, and who could open it?",
+        "What should I check next?"
+      ]
+    }
+  },
   "goals": [
     "bank_account_confirmation",
     "utility_bill",

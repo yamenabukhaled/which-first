@@ -14,8 +14,8 @@ is made up. Nothing is legal, visa or financial advice.
 | BrightGrid Utilities | http://localhost:8082/ | Starts electricity and water |
 | Harbour Lettings | http://localhost:8083/ | Reserves a home, signs the lease |
 
-There is no backend, database or package to install. Everything runs in the browser. The hub loads
-its two fonts from Fontshare and Google Fonts, and falls back to system fonts without them.
+There is no backend, database or package to install. Everything runs in the browser. The sites load
+their fonts from Fontshare and Google Fonts, and fall back to system fonts without them.
 
 ## Run it
 
@@ -50,10 +50,15 @@ Try this, with no AI key:
 
 ### Use the assistants
 
-On the hub, press **Ask AI Assistant** at the top right. A partner site shows its assistant on
-the page. Open **⚙ AI model settings**, choose a provider, paste your key and select
-**Save and start**. Your messages and the page data the assistant reads go to that provider.
-Then ask "Why am I going in circles?" or "Ask Palm Bank what it accepts instead of a utility
+Open the assistant with the button at the top right of any of the four sites. Open **⚙ AI model
+settings**, choose a provider, paste your key and select **Save and start**. Your messages and
+the page data the assistant reads go to that provider. The form says which model it will use;
+change it under **Advanced settings**. For a service that is not in the list, choose **Another
+provider or my own server** and enter its address and model. It must accept OpenAI-style chat
+requests from a browser.
+
+On the validator page, try "Our library needs a student ID and gives a library card. Add it."
+On the planner, ask "Why am I going in circles?" or "Ask Palm Bank what it accepts instead of a utility
 bill." The hub asks you before it contacts a partner. The partner's agents then run in your
 browser, on your key; the partner never receives the key.
 
@@ -74,7 +79,7 @@ npm run e2e
 npm run conformance
 ```
 
-- `e2e` drives real Chrome through the four situations, the partner windows, the validator page
+- `e2e` drives real Chrome through the four situations, the partner windows, the validator page, the partners' own pages
   and the agent chain across two origins.
   A small script plays the AI model, so it proves the wiring, not a real model's answers.
 - `conformance` runs the challenge's own checker on all four sites at once. It needs the

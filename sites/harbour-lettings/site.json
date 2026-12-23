@@ -4,6 +4,13 @@
   "network": "harbour_lettings",
   "frontAgent": "harbour_lettings_assistant",
   "primary": "#1b2c4f",
+  "tagline": "From first visit to front door.",
+  "fonts": [
+    "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap",
+    "https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@1,6..72,400;1,6..72,500&family=JetBrains+Mono:wght@400;500&display=swap"
+  ],
+  "askTitle": "A word before you sign?",
+  "askIntro": "Ask Harbour Lettings about the paperwork.",
   "confirmNote": "Please read this over before you agree. We are in no hurry.",
   "referencePrefix": "HL",
   "description": "Ask what you need to reserve a home or sign a lease, what we accept instead, and confirm either one.",

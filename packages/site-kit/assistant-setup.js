@@ -8,6 +8,9 @@ import { el } from "./dom.js";
 
 const PASTE_FIRST = "Paste your API key, then select Save and start.";
 const OTHER = "other";
+// Models to use in place of the runtime's own suggestion, by provider name. The runtime
+// suggests an older Claude model that costs far more.
+const MODELS = { Anthropic: "claude-haiku-5-5" };
 const find = (selector) => document.querySelector(selector);
 
 export class AssistantSetup {
@@ -61,6 +64,7 @@ export class AssistantSetup {
   /**
    * A list of the providers the runtime offers as links. Choosing one presses that link
    * without following it, so the runtime itself fills in the address and the model.
+   * MODELS can then replace that model. It never touches a saved or typed one.
    */
   static providerField() {
     const links = [...document.querySelectorAll("[data-ns-provider]")];
@@ -76,6 +80,12 @@ export class AssistantSetup {
       if (match) select.value = match.dataset.nsProvider;
       else if (select.value !== OTHER) select.value = "";
     };
+    /** Fill in our model for a provider just chosen, and say which model it will be. */
+    const suggestModel = (nextStep) => {
+      const model = find("#ns-model");
+      model.value = MODELS[select.value] ?? model.value;
+      find("#ns-profile-hint").textContent = `${select.value} will use ${model.value}. You can change it in Advanced settings. ${nextStep}`;
+    };
     select.addEventListener("change", () => {
       if (select.value === OTHER) {
         find(".ns-settings-advanced").open = true;
@@ -86,11 +96,21 @@ export class AssistantSetup {
       const link = links.find((item) => item.dataset.nsProvider === select.value);
       link.addEventListener("click", (event) => event.preventDefault(), { once: true });
       link.dispatchEvent(click);
-      find("#ns-profile-hint").textContent = `${select.value} selected. Paste its key above.`;
     });
-    for (const selector of ["#ns-key", "#ns-router"]) find(selector).addEventListener("input", refresh);
+    find("#ns-key").addEventListener("input", () => {
+      // The runtime knows some providers by their key, and has just filled in the form.
+      const before = select.value;
+      refresh();
+      if (select.value !== before && select.value && select.value !== OTHER) suggestModel("Now select Save and start.");
+    });
+    find("#ns-router").addEventListener("input", refresh);
     find("#ns-profile").addEventListener("change", refresh);
-    for (const link of links) link.addEventListener("click", refresh);
+    for (const link of links) {
+      link.addEventListener("click", () => {
+        refresh();
+        suggestModel("Paste its key above.");
+      });
+    }
     refresh();
     return el("label", "Provider ", {}, [select]);
   }

@@ -6,6 +6,7 @@
     <title>@@brand@@</title>
     <meta name="description" content="@@description@@">
     <link rel="icon" href="logo.svg">
+    @@fontLinks@@
     <link rel="stylesheet" href="styles.css">
     <link rel="agent-manifest" href="agent-manifest.json">
     <script type="module" src="app.js"></script>
@@ -14,15 +15,23 @@
   <body>
     @@masthead@@
     <main>
-      <h2>What we need, and what we accept instead</h2>
-      <p class="note">@@brand@@ is a made-up company in a demo. Nothing you confirm here is real, sent or stored. Our rules are also published for other sites as <a href="requires.json">requires.json</a>.</p>
       <p id="page-error" class="error" role="alert" hidden></p>
+      <!-- js/partner-page.js writes one card per service in requires.json. -->
       <div id="services"></div>
-      <section aria-labelledby="receipts-heading">
-        <h2 id="receipts-heading">Confirmed in this visit</h2>
-        <ul id="receipts" aria-live="polite"><li>Nothing yet.</li></ul>
-      </section>
-      @@assistantSection@@
+      <div class="extras">
+        <details id="rules" class="fold">
+          <summary><h2>Our published rules</h2> <small>The same list, for other websites and assistants</small></summary>
+          <dl id="published" class="fold-body published">
+            <div><dt>Address</dt><dd><a href="requires.json">@@host@@/requires.json</a></dd></div>
+            <div><dt>Who can read it</dt><dd>Any website, with no key or sign-in <code>CORS *</code></dd></div>
+          </dl>
+        </details>
+      </div>
     </main>
+    <footer class="site-footer">
+      <p>@@tagline@@</p>
+      <p>@@brand@@ is made up for a demo. Nothing here is real, sent or stored. <a href="@@hubOrigin@@/">See the demo</a></p>
+    </footer>
+    @@assistantSection@@
   </body>
 </html>
