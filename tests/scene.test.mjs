@@ -9,7 +9,7 @@ const { Checklist } = await import(new URL("js/checklist.js", DIST));
 const { edgeKey, planScene } = await import(new URL("js/graph-scene.js", DIST));
 const { checkText } = await import(new URL("js/requires-json/check-text.js", DIST));
 const { GOALS, PARTNERS, PRESETS } = await import(new URL("site-config.js", DIST));
-const example = await readFile(new URL("example-requires.json", DIST), "utf8");
+const example = JSON.stringify(await Promise.all(["palm-bank", "brightgrid", "harbour-lettings"].map(async (name) => JSON.parse(await readFile(new URL(`../${name}/requires.json`, DIST), "utf8")))));
 
 const planner = new Planner(PARTNERS, GOALS, new Checklist({ getItem: () => null, setItem() {} }));
 planner.useFiles(JSON.parse(example));
@@ -71,7 +71,7 @@ test("switching to a preset replaces every tick, and knows when it is active", (
   assert.deepEqual(PRESETS.map((preset) => planner.holdsExactly(preset.documents)), [false, true, false, false]);
 });
 
-test("the validator's bundled example is valid and has the one loop", () => {
+test("the three partners' files are valid and has the one loop", () => {
   const { problem, files, loops } = checkText(example);
   assert.equal(problem, "");
   assert.ok(files.length === 3 && files.every((file) => !file.errors.length));

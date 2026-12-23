@@ -14,6 +14,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 
+// The planner (parts 1 and 2) and the validator (part 3) need nothing from each other, so they
+// run side by side, each in its own Chrome. "npm run e2e validator" runs only that one.
+const PARTS = ["planner", "validator"];
+const part = process.argv[2];
+if (!part) {
+  const codes = await Promise.all(PARTS.map((name) => new Promise((resolve) => {
+    spawn(process.execPath, [fileURLToPath(import.meta.url), name], { stdio: "inherit" }).once("exit", (code) => resolve(code ?? 1));
+  })));
+  process.exit(Math.max(...codes));
+}
+if (!PARTS.includes(part)) throw new Error(`Unknown part "${part}". Use ${PARTS.join(" or ")}.`);
+
 const origins = JSON.parse(await readFile(new URL("../sites.config.json", import.meta.url), "utf8")).local;
 const HUB = origins["which-first"];
 const BANK = origins["palm-bank"];
@@ -74,10 +86,29 @@ class Tab {
     throw new Error(`Timed out waiting for: ${label}\n${await this.run("document.body.innerText.slice(-1500)").catch(() => "")}`);
   }
 
-  /** Click with a real mouse event, so the browser counts it as the visitor's own. */
+  /**
+   * Click with a real mouse event, so the browser counts it as the visitor's own. Like a
+   * person, wait until the target is drawn, stands still, and has nothing on top of it.
+   */
   async click(find) {
+    let point;
     await this.until(`!!(${find})`);
-    const point = await this.run(`(() => { const e = ${find}; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    for (let tries = 0; !point && tries < 100; tries += 1) {
+      point = await this.run(`(async () => {
+        const e = ${find};
+        if (!e) return null;
+        const frame = () => new Promise((resolve) => { requestAnimationFrame(resolve); setTimeout(resolve, 200); });
+        e.scrollIntoView({ block: "center", behavior: "instant" });
+        await frame();
+        const before = e.getBoundingClientRect();
+        await frame();
+        const r = e.getBoundingClientRect();
+        const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+        const top = document.elementFromPoint(x, y);
+        return before.x === r.x && before.y === r.y && top && (e.contains(top) || top.contains(e) || top.closest("label")?.contains(e)) ? { x, y } : null;
+      })()`);
+    }
+    if (!point) throw new Error(`Nothing to click, or something is on top of it: ${find}`);
     for (const type of ["mousePressed", "mouseReleased"]) {
       await this.send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
     }
@@ -247,180 +278,262 @@ try {
   await hub.send("Page.reload");
   await hub.until(`document.querySelector("#assistant-status").textContent.includes("needs your AI provider key")`);
   const toPartners = () => hub.requests.filter((request) => Object.values(origins).slice(1).some((origin) => request.url.startsWith(`${origin}/`)));
-  assert.equal(await hub.run(DRAWER_CLOSED), true, "The assistant's drawer is not closed at the start.");
-  const wide = await hub.run(`document.querySelector("main").offsetWidth`);
-  await openDrawer(hub);
-  assert.equal(await hub.run(`document.querySelector("main").offsetWidth`), wide, "The open drawer squeezes the page.");
-  // Everything about keys is closed until the visitor asks for it, or for an answer.
-  const shown = (selector) => hub.run(`document.querySelector(${JSON.stringify(selector)}).checkVisibility({ contentVisibilityAuto: true })`);
-  assert.equal(await shown("#ns-key"), false, "The settings are open at the start.");
-  await hub.click(`document.querySelector("#prompts button")`);
-  await hub.until(`document.activeElement.id === "ns-key"`, "an example question to lead to the key field");
-  assert.equal(await hub.run(`document.querySelector("#ns-input").value`), "What should I do first?");
-  for (const id of ["#provider", "#ns-key", "#ns-apply"]) assert.equal(await shown(id), true, `${id} is not in view.`);
-  for (const id of ["#ns-router", "#ns-model", "#ns-delete-profile", "[data-ns-provider]", "#ns-connect-openrouter"]) assert.equal(await shown(id), false, `${id} should wait in a closed part.`);
-  await hub.run(`(() => { const s = document.querySelector("#provider"); s.value = "Groq"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-  assert.equal(await hub.run(`document.querySelector("#ns-router").value`), "https://api.groq.com/openai/v1");
-  assert.equal((await targets(port)).length, 1, "Choosing a provider opened a tab.");
-  await closeDrawer(hub);
-  assert.equal(await hub.run("document.activeElement.id"), "assistant-open");
-  assert.equal(toPartners().length, 0, "A partner was contacted before the visitor agreed.");
-  console.log("ok  the assistant's drawer starts closed, opens over the page, and Escape closes it");
-  console.log("ok  an example question opens the key field, and the rest of the setup stays closed");
+  if (part === "planner") {
+    assert.equal(await hub.run(DRAWER_CLOSED), true, "The assistant's drawer is not closed at the start.");
+    const wide = await hub.run(`document.querySelector("main").offsetWidth`);
+    await openDrawer(hub);
+    assert.equal(await hub.run(`document.querySelector("main").offsetWidth`), wide, "The open drawer squeezes the page.");
+    // Everything about keys is closed until the visitor asks for it, or for an answer.
+    const shown = (selector) => hub.run(`document.querySelector(${JSON.stringify(selector)}).checkVisibility({ contentVisibilityAuto: true })`);
+    assert.equal(await shown("#ns-key"), false, "The settings are open at the start.");
+    await hub.click(`document.querySelector("#prompts button")`);
+    await hub.until(`document.activeElement.id === "ns-key"`, "an example question to lead to the key field");
+    assert.equal(await hub.run(`document.querySelector("#ns-input").value`), "What should I do first?");
+    for (const id of ["#provider", "#ns-key", "#ns-apply"]) assert.equal(await shown(id), true, `${id} is not in view.`);
+    for (const id of ["#ns-router", "#ns-model", "#ns-delete-profile", "[data-ns-provider]", "#ns-connect-openrouter"]) assert.equal(await shown(id), false, `${id} should wait in a closed part.`);
+    await hub.run(`(() => { const s = document.querySelector("#provider"); s.value = "Groq"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    assert.equal(await hub.run(`document.querySelector("#ns-router").value`), "https://api.groq.com/openai/v1");
+    assert.equal((await targets(port)).length, 1, "Choosing a provider opened a tab.");
+    await closeDrawer(hub);
+    assert.equal(await hub.run("document.activeElement.id"), "assistant-open");
+    assert.equal(toPartners().length, 0, "A partner was contacted before the visitor agreed.");
+    console.log("ok  the assistant's drawer starts closed, opens over the page, and Escape closes it");
+    console.log("ok  an example question opens the key field, and the rest of the setup stays closed");
 
-  // ---- Part 1: no AI
-  await hub.click(`document.querySelector("#load")`);
-  await hub.until(`!document.querySelector("#workspace").hidden`);
-  assert.match(await hub.run(`document.querySelector("#plan-status").textContent`), /Still blocked/);
-  assert.equal(await hub.run(`document.querySelector("#graph-status").textContent`), "Circular loop detected");
-  for (const [preset, status, firstNode, nodes] of [
-    ["Have a job offer", "Loop broken at BrightGrid Utilities", "Harbour Lettings", 4],
-    ["Have a guarantor", "Loop broken at Harbour Lettings", "Harbour Lettings", 3],
-    ["Staying at a friend's", "Loop broken at Palm Bank", "Palm Bank", 3],
-    ["Just arrived", "Circular loop detected", "Palm Bank", 3],
-  ]) {
-    await hub.click(button(preset));
-    // The drawing must settle on what the planner says, with no arrow of the old loop left.
-    await hub.until(`document.querySelector("#graph-status").textContent === ${JSON.stringify(status)}
-      && document.querySelectorAll("#graph .node").length === ${nodes}
-      && document.querySelectorAll("#graph .edge").length === ${status.startsWith("Loop") ? nodes - 1 : nodes}
-      && !document.querySelector("#graph .edge.broken")`, `the picture of "${preset}"`);
-    assert.ok((await hub.run(`document.querySelector("#graph svg").getAttribute("aria-label")`)).includes(firstNode));
-    assert.equal(await hub.run("document.documentElement.scrollWidth > document.documentElement.clientWidth"), false, "The page scrolls sideways.");
-    assert.equal(await hub.run(`document.querySelector('#presets [aria-pressed="true"]').textContent`), preset);
-    // One office can appear twice, so the words under it must tell the two apart.
-    const labels = await hub.run(`[...document.querySelectorAll("#graph .caption")].map((c) => c.textContent)`);
-    assert.equal(new Set(labels).size, nodes, "Two offices in the picture look the same.");
-    if (nodes === 4) await checkPointer(hub);
-  }
-  console.log("ok  four presets: one loop, and three breaks at three offices");
-  await checkMoves(hub);
-  console.log("ok  one unlocked plan turns straight into another; only a real loop plays the break");
-  await hub.click(button("Just arrived"));
-  await hub.click(`document.querySelector("#doc-photo_id")`); // Untick it again.
-
-  await hub.click(`document.querySelector("#doc-photo_id")`);
-  await hub.click(`document.querySelector("#doc-temporary_stay_letter")`);
-
-  await hub.click(button("Confirm at Palm Bank"));
-  let popup = await partnerWindow(port, BANK);
-  assert.match(await popup.run("document.body.innerText"), /Temporary stay letter\s+Instead of Utility bill/);
-  await popup.click(button("Cancel"));
-  await hub.until(`document.querySelector("#step-message").textContent.includes("Nothing was confirmed")`);
-  assert.equal(await hub.run(`document.querySelector("#doc-bank_account_confirmation").checked`), false);
-  console.log("ok  cancelling in the partner's window changes nothing");
-
-  for (const [name, origin] of [["Palm Bank", BANK], ["Harbour Lettings", origins["harbour-lettings"]], ["BrightGrid Utilities", origins.brightgrid]]) {
-    await hub.click(button(`Confirm at ${name}`));
-    popup = await partnerWindow(port, origin);
-    await popup.click(button(`Confirm at ${name}`));
-    await popup.until(`/^Confirmed[A-Z]{2}-[A-Z2-9]{6}$/.test(document.querySelector(".confirmed")?.textContent)`, "the receipt before the window closes");
-    await hub.until(`document.querySelector("#step-message").textContent.startsWith(${JSON.stringify(`${name} confirmed`)})`);
-  }
-  assert.match(await hub.run(`document.querySelector("#plan-status").textContent`), /already have everything/);
-  console.log("ok  three confirmations on three origins finish the plan, with no AI");
-
-  // ---- Part 2: agents across origins
-  await hub.run(`localStorage.setItem("which-first.checklist.v1", '["photo_id","temporary_stay_letter"]'); document.querySelector("details.ns-settings")?.setAttribute("open", "")`);
-  await hub.send("Page.reload");
-  await hub.until(`document.querySelector("#workspace").hidden && document.querySelector("#assistant-status").textContent.includes("needs your AI provider key")`);
-  await hub.click(`document.querySelector("#load")`);
-  await hub.until(`!document.querySelector("#workspace").hidden`);
-  await openDrawer(hub);
-  await hub.run(`(() => {
-    const type = (id, value) => { const e = document.querySelector(id); e.value = value; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); };
-    type("#ns-router", ${JSON.stringify(router)}); type("#ns-model", "scripted"); type("#ns-key", ${JSON.stringify(FAKE_KEY)});
-    document.querySelector("#ns-apply").click();
-  })()`);
-  await sleep(500);
-  await hub.until(`document.querySelector("#assistant-status").textContent.includes("connected")`, "the assistant to accept the stand-in key");
-  await hub.until(DRAWER_OPEN, "the drawer to be open again after saving the key");
-  await closeDrawer(hub);
-  if (await hub.run(`document.querySelector("#workspace").hidden`)) {
+    // ---- Part 1: no AI
     await hub.click(`document.querySelector("#load")`);
     await hub.until(`!document.querySelector("#workspace").hidden`);
-  }
-  await openDrawer(hub);
-  const before = toPartners().length;
-  await hub.run(`document.querySelector("#ns-input").value = "Please open the bank account for me."`);
-  await hub.click(`document.querySelector("#ns-send")`);
-  await hub.until(`!!document.querySelector(".ns-consent-actions")`, "the consent card");
-  assert.equal(toPartners().length, before, "The partner was contacted while the consent card was open.");
-  await hub.click(button("Allow"));
-  await hub.click(button("Open Palm Bank"));
-  popup = await partnerWindow(port, BANK);
-  await popup.click(button("Confirm at Palm Bank"));
-  await hub.click(button("Update the checklist"));
-  await hub.until(`document.querySelector("#ns-msgs").innerText.includes("All finished. PB-")`, "the final answer with the bank's reference");
-  assert.equal(await hub.run(`document.querySelector("#doc-bank_account_confirmation").checked`), true);
-  console.log("ok  guide -> exception desk -> Palm Bank's agent -> its window -> checklist");
+    assert.match(await hub.run(`document.querySelector("#plan-status").textContent`), /Still blocked/);
+    assert.equal(await hub.run(`document.querySelector("#graph-status").textContent`), "Circular loop detected");
+    for (const [preset, status, firstNode, nodes] of [
+      ["Have a job offer", "Loop broken at BrightGrid Utilities", "Harbour Lettings", 4],
+      ["Have a guarantor", "Loop broken at Harbour Lettings", "Harbour Lettings", 3],
+      ["Staying at a friend's", "Loop broken at Palm Bank", "Palm Bank", 3],
+      ["Just arrived", "Circular loop detected", "Palm Bank", 3],
+    ]) {
+      await hub.click(button(preset));
+      // The drawing must settle on what the planner says, with no arrow of the old loop left.
+      await hub.until(`document.querySelector("#graph-status").textContent === ${JSON.stringify(status)}
+        && document.querySelectorAll("#graph .node").length === ${nodes}
+        && document.querySelectorAll("#graph .edge").length === ${status.startsWith("Loop") ? nodes - 1 : nodes}
+        && !document.querySelector("#graph .edge.broken")`, `the picture of "${preset}"`);
+      assert.ok((await hub.run(`document.querySelector("#graph svg").getAttribute("aria-label")`)).includes(firstNode));
+      assert.equal(await hub.run("document.documentElement.scrollWidth > document.documentElement.clientWidth"), false, "The page scrolls sideways.");
+      assert.equal(await hub.run(`document.querySelector('#presets [aria-pressed="true"]').textContent`), preset);
+      // One office can appear twice, so the words under it must tell the two apart.
+      const labels = await hub.run(`[...document.querySelectorAll("#graph .caption")].map((c) => c.textContent)`);
+      assert.equal(new Set(labels).size, nodes, "Two offices in the picture look the same.");
+      if (nodes === 4) await checkPointer(hub);
+    }
+    console.log("ok  four presets: one loop, and three breaks at three offices");
+    await checkMoves(hub);
+    console.log("ok  one unlocked plan turns straight into another; only a real loop plays the break");
+    await hub.click(button("Just arrived"));
+    await hub.click(`document.querySelector("#doc-photo_id")`); // Untick it again.
 
-  assert.ok(modelRequests.length >= 6 && modelRequests.every((item) => item.key === `Bearer ${FAKE_KEY}`));
-  assert.ok(modelRequests.every((item) => !item.body.includes(FAKE_KEY)), "The key is in a prompt.");
-  for (const request of hub.requests.filter((item) => !item.url.startsWith(router))) {
-    assert.ok(!JSON.stringify(request).includes(FAKE_KEY), `The key was sent to ${request.url}.`);
-  }
-  // ---- Part 3: the validator page, which must not contact a partner
-  const contacted = toPartners().length;
-  await hub.send("Page.navigate", { url: `${HUB}/validator.html` });
-  await hub.until(`!!document.querySelector("#starter")?.textContent`, "the validator's script"); // Its last line fills this.
-  await hub.until(`!!document.querySelector("#ns-input")`, "the assistant on the validator page");
-  assert.equal(await hub.run(DRAWER_CLOSED), true, "The drawer is not closed on the validator page.");
-  await openDrawer(hub);
-  await closeDrawer(hub);
-  await hub.until(`document.querySelector("#spec").open`);
-  for (const [chip, title, text] of [
-    ["Broken example", "4 errors", "services[0].needs[1].accept_instead"],
-    ["Palm Bank", "Valid", "1 service · 5 documents"],
-    ["BrightGrid", "Valid", "Start electricity and water"],
-    ["Harbour Lettings", "Valid", "2 services · 7 documents"],
-  ]) {
-    await hub.click(button(chip));
-    await hub.until(`document.querySelector("#result-title").textContent === ${JSON.stringify(title)} && document.querySelector("#files").textContent.includes(${JSON.stringify(text)}) && !document.querySelector("#spec").open`, `the result of ${chip}`);
-    assert.equal(await hub.run(`document.querySelector('.sample[aria-pressed="true"]').textContent`), chip);
-  }
-  console.log("ok  each sample fills the editor and is checked in one click");
-  await hub.click(button("Check all three together"));
-  await hub.until(`document.querySelector("#result-title").textContent === "Circular loop detected" && document.querySelectorAll("#graph .node").length === 3`);
-  await hub.run(`(() => { const s = document.querySelector("#source"); s.value = '{"requires_version": 2}'; s.dispatchEvent(new Event("input")); })()`);
-  await hub.until(`document.querySelector("#files").textContent.includes("requires_versionMust be 1.")`);
-  assert.equal(toPartners().length, contacted, "The validator page contacted a partner.");
-  await hub.click(button("Check all three together"));
-  await hub.until(`document.querySelectorAll(".fixes li").length === 3`, "a fix for each office");
-  const looped = await hub.run(`document.querySelector("#source").value`);
-  await hub.click(`document.querySelector(".fixes button")`);
-  await hub.until(`document.querySelector("#result-title").textContent === "Loop removed" && document.querySelectorAll("#graph .node").length === 3 && document.querySelectorAll("#graph .edge").length === 2 && document.querySelector("#graph").dataset.phase === "path"`, "the loop to open into a line");
-  assert.notEqual(await hub.run(`document.querySelector("#source").value`), looped);
-  await hub.click(button("Undo"));
-  await hub.until(`document.querySelector("#result-title").textContent === "Circular loop detected"`);
-  assert.equal(await hub.run(`document.querySelector("#source").value`), looped, "Undo did not bring the files back.");
-  console.log("ok  one click removes the loop, and Undo brings it back");
-  // The visitor's own files: three at once make the loop, and other kinds are refused.
-  const local = (file) => fileURLToPath(new URL(`../${file}`, import.meta.url));
-  const pick = async (...files) => {
-    const { root } = await hub.send("DOM.getDocument");
-    const { nodeId } = await hub.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#file" });
-    await hub.send("DOM.setFileInputFiles", { nodeId, files: files.map(local) });
-  };
-  await pick("sites/palm-bank/requires.json", "sites/brightgrid/requires.json", "sites/harbour-lettings/requires.json");
-  await hub.until(`document.querySelector("#result-title").textContent === "Circular loop detected" && document.querySelectorAll(".file-list > li").length === 3`, "the loop in three opened files");
-  await pick("LICENSE");
-  await hub.until(`document.querySelector("#file-error").textContent === "LICENSE is not a .json file."`);
-  await hub.run(`(() => { const data = new DataTransfer(); data.items.add(new File(['{"requires_version": 3}'], "mine.json")); document.querySelector(".tool-side").dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); })()`);
-  await hub.until(`document.querySelector("#source").value === '{"requires_version": 3}' && document.querySelector("#file-error").hidden && document.querySelector("#result-title").textContent.includes("error")`, "the dropped file");
-  assert.equal(toPartners().length, contacted, "Opening files contacted a partner.");
-  console.log("ok  the visitor's own files open by picking or dropping, several at once");
-  // Only an address the visitor types is fetched. A bare site gets /requires.json.
-  await hub.run(`document.querySelector("#url").value = ${JSON.stringify(BANK)}`);
-  await hub.click(button("Fetch"));
-  await hub.until(`document.querySelector("#result-title").textContent === "Valid" && document.querySelector("#source").value.includes("palm_bank")`, "the fetched file");
-  assert.equal(toPartners().length, contacted + 1);
-  await hub.click(button("Clear"));
-  await hub.until(`document.querySelector("#spec").open && document.querySelector("#result-title").textContent === "Ready"`);
-  console.log("ok  the validator finds the loop and names errors, without contacting a partner");
+    await hub.click(`document.querySelector("#doc-photo_id")`);
+    await hub.click(`document.querySelector("#doc-temporary_stay_letter")`);
 
+    await hub.click(button("Confirm at Palm Bank"));
+    let popup = await partnerWindow(port, BANK);
+    assert.match(await popup.run("document.body.innerText"), /Temporary stay letter\s+Instead of Utility bill/);
+    await popup.click(button("Cancel"));
+    await hub.until(`document.querySelector("#step-message").textContent.includes("Nothing was confirmed")`);
+    assert.equal(await hub.run(`document.querySelector("#doc-bank_account_confirmation").checked`), false);
+    console.log("ok  cancelling in the partner's window changes nothing");
+
+    for (const [name, origin] of [["Palm Bank", BANK], ["Harbour Lettings", origins["harbour-lettings"]], ["BrightGrid Utilities", origins.brightgrid]]) {
+      await hub.click(button(`Confirm at ${name}`));
+      popup = await partnerWindow(port, origin);
+      await popup.click(button(`Confirm at ${name}`));
+      await popup.until(`/^Confirmed[A-Z]{2}-[A-Z2-9]{6}$/.test(document.querySelector(".confirmed")?.textContent)`, "the receipt before the window closes");
+      await hub.until(`document.querySelector("#step-message").textContent.startsWith(${JSON.stringify(`${name} confirmed`)})`);
+    }
+    assert.match(await hub.run(`document.querySelector("#plan-status").textContent`), /already have everything/);
+    console.log("ok  three confirmations on three origins finish the plan, with no AI");
+
+    // ---- Part 2: agents across origins
+    await hub.run(`localStorage.setItem("which-first.checklist.v1", '["photo_id","temporary_stay_letter"]'); document.querySelector("details.ns-settings")?.setAttribute("open", "")`);
+    await hub.send("Page.reload");
+    await hub.until(`document.querySelector("#workspace").hidden && document.querySelector("#assistant-status").textContent.includes("needs your AI provider key")`);
+    await hub.click(`document.querySelector("#load")`);
+    await hub.until(`!document.querySelector("#workspace").hidden`);
+    await openDrawer(hub);
+    await hub.run(`(() => {
+      const type = (id, value) => { const e = document.querySelector(id); e.value = value; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); };
+      type("#ns-router", ${JSON.stringify(router)}); type("#ns-model", "scripted"); type("#ns-key", ${JSON.stringify(FAKE_KEY)});
+      document.querySelector("#ns-apply").click();
+    })()`);
+    await sleep(500);
+    await hub.until(`document.querySelector("#assistant-status").textContent.includes("connected")`, "the assistant to accept the stand-in key");
+    await hub.until(DRAWER_OPEN, "the drawer to be open again after saving the key");
+    await closeDrawer(hub);
+    if (await hub.run(`document.querySelector("#workspace").hidden`)) {
+      await hub.click(`document.querySelector("#load")`);
+      await hub.until(`!document.querySelector("#workspace").hidden`);
+    }
+    await openDrawer(hub);
+    const before = toPartners().length;
+    await hub.run(`document.querySelector("#ns-input").value = "Please open the bank account for me."`);
+    await hub.click(`document.querySelector("#ns-send")`);
+    await hub.until(`!!document.querySelector(".ns-consent-actions")`, "the consent card");
+    assert.equal(toPartners().length, before, "The partner was contacted while the consent card was open.");
+    await hub.click(button("Allow"));
+    await hub.click(button("Open Palm Bank"));
+    popup = await partnerWindow(port, BANK);
+    await popup.click(button("Confirm at Palm Bank"));
+    await hub.click(button("Update the checklist"));
+    await hub.until(`document.querySelector("#ns-msgs").innerText.includes("All finished. PB-")`, "the final answer with the bank's reference");
+    assert.equal(await hub.run(`document.querySelector("#doc-bank_account_confirmation").checked`), true);
+    console.log("ok  guide -> exception desk -> Palm Bank's agent -> its window -> checklist");
+
+    assert.ok(modelRequests.length >= 6 && modelRequests.every((item) => item.key === `Bearer ${FAKE_KEY}`));
+    assert.ok(modelRequests.every((item) => !item.body.includes(FAKE_KEY)), "The key is in a prompt.");
+    for (const request of hub.requests.filter((item) => !item.url.startsWith(router))) {
+      assert.ok(!JSON.stringify(request).includes(FAKE_KEY), `The key was sent to ${request.url}.`);
+    }
+    console.log("ok  the key went only to the model router");
+  }
+  if (part === "validator") {
+    // ---- Part 3: the validator page, which must not contact a partner
+    const contacted = toPartners().length;
+    await hub.send("Page.navigate", { url: `${HUB}/validator.html` });
+    await hub.until(`!!document.querySelector("#starter")?.textContent`, "the validator's script"); // Its last line fills this.
+    await hub.until(`!!document.querySelector("#ns-input")`, "the assistant on the validator page");
+    assert.equal(await hub.run(DRAWER_CLOSED), true, "The drawer is not closed on the validator page.");
+    await openDrawer(hub);
+    await closeDrawer(hub);
+    // The form comes first. The specification opens with the text view.
+    await hub.until(`document.querySelector(".spec-card").hidden && !document.querySelector("#start").hidden`);
+    await hub.click(button("Use requires.json"));
+    await hub.until(`document.querySelector("#spec").open`);
+    const title = (text) => `document.querySelector("#result-title").textContent === ${JSON.stringify(text)}`;
+    const tabs = () => hub.run(`[...document.querySelectorAll("#tabs .tab")].map((tab) => tab.textContent)`);
+    const example = async (name) => {
+      await hub.click(`document.querySelector("#examples-open")`);
+      await hub.until(`document.querySelector("#examples").matches(":popover-open") && !document.querySelector("#examples").getAnimations().length`);
+      await hub.click(`document.querySelector('[data-example="${name}"]')`);
+    };
+    await example("broken");
+    await hub.until(`${title("4 errors")} && document.querySelector("#files").textContent.includes("services[0].needs[1].accept_instead") && !document.querySelector("#spec").open`);
+    // A click on a mistake selects its line, and what has one repair is repaired.
+    await hub.click(`document.querySelectorAll(".error-text")[2]`);
+    assert.match(await hub.run(`(() => { const s = document.querySelector("#source"); return s.value.slice(s.selectionStart, s.selectionEnd); })()`), /"accept_instead"/);
+    await hub.click(button("Fix 3 for me"));
+    await hub.until(title("1 error"));
+    await example("loop");
+    await hub.until(`${title("Circular loop detected")} && document.querySelectorAll("#graph .node").length === 3 && !document.querySelector("#example-tag").hidden`);
+    assert.deepEqual(await tabs(), ["University Housing", "Campus Bank", "ID Office"]);
+    assert.equal(await hub.run(`document.querySelectorAll(".fixes form").length`), 3, "Each office should be asked for a way out.");
+    await hub.click(`document.querySelector(".fixes form button")`);
+    await hub.until(`!document.querySelector(".fixes .error").hidden`, "a hint for an empty suggestion");
+    await hub.run(`document.querySelector(".fixes input").value = "Bank appointment"`);
+    await hub.click(`document.querySelector(".fixes form button")`);
+    await hub.until(`${title("Loop removed")} && document.querySelectorAll("#graph .edge").length === 2 && document.querySelector("#graph").dataset.phase === "path"`, "the loop to open into a line");
+    await hub.click(button("Undo", 'document.querySelector("#change")'));
+    await hub.until(title("Circular loop detected"));
+    console.log("ok  the example's loop opens with a document the visitor names, and Undo brings it back");
+
+    await example("names");
+    await hub.until(title("One question first"));
+    await hub.click(button("Same document"));
+    await hub.until(title("Circular loop detected"));
+    await hub.click(`document.querySelector("#undo")`);
+    await hub.until(title("One question first"));
+    await hub.click(button("Different"));
+    await hub.until(`${title("No loop so far")} && document.querySelector(".asks").textContent.includes("Room contract")`);
+    await hub.run(`document.querySelector(".more").open = true; document.querySelectorAll(".link-names select")[0].value = "room_contract"; document.querySelectorAll(".link-names select")[1].value = "housing_contract"`);
+    await hub.click(button("Connect"));
+    await hub.until(title("Circular loop detected"));
+    console.log("ok  one document with two names is asked about, and connecting them shows the hidden loop");
+
+    // The visitor's own files: they replace the example, and each one gets a tab.
+    const local = (file) => fileURLToPath(new URL(`../${file}`, import.meta.url));
+    const pick = async (...files) => {
+      const { root } = await hub.send("DOM.getDocument");
+      const { nodeId } = await hub.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#file" });
+      await hub.send("DOM.setFileInputFiles", { nodeId, files: files.map(local) });
+    };
+    await pick("sites/palm-bank/requires.json");
+    await hub.until(`${title("Valid")} && document.querySelector("#example-tag").hidden`);
+    assert.deepEqual(await tabs(), ["Palm Bank"]);
+    await pick("sites/brightgrid/requires.json", "sites/harbour-lettings/requires.json");
+    await hub.until(`${title("Circular loop detected")} && document.querySelectorAll(".fixes li").length === 3`, "a ready fix for each office");
+    await hub.click(`document.querySelector(".fixes button")`);
+    await hub.until(title("Loop removed"));
+    await hub.click(button("Undo", 'document.querySelector("#change")'));
+    await pick("sites/palm-bank/requires.json");
+    // The loop was on screen before, so wait for the tab that opening the file selects.
+    await hub.until(`document.querySelector('#tabs [aria-pressed="true"]').textContent === "Palm Bank" && ${title("Circular loop detected")}`);
+    assert.equal((await tabs()).length, 3, "A newer copy of a file should replace the old one.");
+    await pick("LICENSE");
+    await hub.until(`document.querySelector("#file-error").textContent === "LICENSE is not a .json file."`);
+    // Trying an example does not lose them.
+    await example("broken");
+    await hub.until(title("4 errors"));
+    await hub.click(`document.querySelector("#undo")`);
+    await hub.until(title("Circular loop detected"));
+    assert.equal((await tabs()).length, 3);
+    await hub.click(`document.querySelector("#tabs .tab-close")`);
+    await hub.until(title("No loop so far"));
+    assert.equal((await tabs()).length, 2);
+    await hub.click(`document.querySelector("#clear")`);
+    await hub.until(`${title("Ready")} && document.querySelector("#spec").open && document.querySelector(".tab-row").hidden`);
+    await hub.run(`(() => { const data = new DataTransfer(); data.items.add(new File(['{"requires_version": 3}'], "mine.json")); document.querySelector(".tool-side").dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); })()`);
+    await hub.until(`document.querySelector("#source").value === '{"requires_version": 3}' && document.querySelector("#result-title").textContent.includes("error")`, "the dropped file");
+    await hub.run(`(() => { const s = document.querySelector("#source"); s.value = '{"requires_version": 2}'; s.dispatchEvent(new Event("input")); })()`);
+    await hub.until(`document.querySelector("#files").textContent.includes("Must be 1.requires_version")`);
+    // A whole file pasted over it is a new office.
+    await hub.run(`(() => { const data = new DataTransfer(); data.setData("text/plain", JSON.stringify({ requires_version: 1, organization: { id: "gym", name: "City Gym" } })); const s = document.querySelector("#source"); s.setSelectionRange(0, 0); s.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })); })()`);
+    await hub.until(`document.querySelectorAll("#tabs li").length === 2 && document.querySelector('#tabs [aria-pressed="true"]').textContent === "City Gym"`);
+    assert.equal(toPartners().length, contacted, "The validator page contacted a partner.");
+    console.log("ok  the visitor's own files: open, add, replace, remove, drop, paste, and come back after an example");
+    // Only an address the visitor types is fetched. A bare site gets /requires.json.
+    await hub.click(`document.querySelector("#clear")`);
+    await hub.click(button("Use requires.json"));
+    await hub.run(`document.querySelector("#url").value = ${JSON.stringify(BANK)}`);
+    await hub.click(button("Fetch"));
+    await hub.until(`${title("Valid")} && document.querySelector("#source").value.includes("palm_bank")`, "the fetched file");
+    assert.equal(toPartners().length, contacted + 1);
+    console.log("ok  the validator contacts only the address the visitor typed");
+
+    // Someone with no file at all: three offices typed into the form, led by the page's questions.
+    await hub.click(`document.querySelector("#clear")`);
+    await hub.click(button("Fill in a form"));
+    const field = (name) => `document.querySelector('[data-field="${name}"]')`;
+    const write = async (name, text) => {
+      await hub.click(field(name));
+      await hub.send("Input.insertText", { text });
+    };
+    const office = async (name, service, needs) => {
+      await hub.send("Input.insertText", { text: name }); // The page put the cursor in the name.
+      await write("services[0].name", service);
+      await write("services[0].needs", needs); // No Enter and no Add: moving on is enough.
+      await hub.click(field("services[0].name"));
+    };
+    await hub.click(field("organization.name"));
+    await office("Swimming Club", "Join", "Health check, Photo");
+    await hub.until(`${title("Almost there")} && document.querySelector("#result-detail").textContent.includes("what people leave with")`);
+    await write("services[0].issues", "Membership");
+    await hub.click(field("services[0].name"));
+    await hub.until(`${title("Valid")} && document.querySelectorAll(".asks li").length === 2`);
+    await hub.click(`[...document.querySelectorAll(".asks li")].find((row) => row.textContent.startsWith("Photo")).querySelector(".quiet")`);
+    await hub.until(`document.querySelectorAll(".asks li").length === 1`);
+    await hub.click(button("Add that office"));
+    await office("Sports Doctor", "Get checked", "membership");
+    await hub.until(title("Circular loop detected"), "the loop between two typed offices");
+    await hub.send("Page.reload");
+    await hub.until(`!!document.querySelector("#starter")?.textContent && ${title("Circular loop detected")}`, "the offices to be back after a reload");
+    assert.deepEqual(await tabs(), ["Swimming Club", "Sports Doctor"]);
+    await hub.click(`[...document.querySelectorAll(".fixes form")].at(-1).querySelector("button")`);
+    await hub.until(title("Loop removed"));
+    await hub.click(`document.querySelector("#clear")`);
+    await hub.until(`${title("Ready")} && localStorage.getItem("which-first.offices.v1") === null`);
+    assert.equal(toPartners().length, contacted + 1);
+    console.log("ok  with no file at all: the form and its questions lead to the loop, and a reload keeps it");
+  }
   assert.deepEqual(hub.errors, []);
-  console.log("ok  the key went only to the model router, and the page logged no exception");
+  console.log(`ok  the ${part} part logged no exception`);
 } finally {
   model.close();
   model.closeAllConnections();

@@ -132,9 +132,11 @@ Every entry in `needs` is needed. Any one entry in `accepts_instead` can replace
 Organizations that mean the same document must use the same id. Serve the file with
 `Access-Control-Allow-Origin: *`. See the [schema](packages/requires-json/requires.schema.json).
 
-Paste, open or drop a file, or several files at once, into the hub's **requires.json validator** page
-(`/validator.html`). It checks them in the browser with the same code as the planner. Or check
-files and addresses from the command line, and list the loops between them:
+Describe each office in a form, or open, drop, paste or fetch its file, in the hub's **requires.json validator** page
+(`/validator.html`). It checks them in the browser with the same code as the planner, asks about
+documents that may have two names, shows loops with rule changes that open them, and copies a
+plain summary to send. Or check files and addresses from the command line, and list the loops
+between them:
 
 ```shell
 npm run check-requires -- sites/palm-bank/requires.json sites/brightgrid/requires.json sites/harbour-lettings/requires.json

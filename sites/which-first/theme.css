@@ -351,9 +351,7 @@ summary { cursor: pointer; font-weight: 500; }
 
 /* Left: a card of 20px corners around 10px fields. */
 .editor { display: flex; flex-direction: column; min-height: var(--pane); border-radius: 20px; }
-.editor label { display: block; margin-bottom: 6px; font-size: 0.87rem; font-weight: 700; }
-.editor label small { margin-left: 4px; color: var(--ink-3); font-size: 0.8rem; font-weight: 400; }
-.editor label[for="source"] { font-family: var(--mono); font-weight: 500; }
+
 .fetch-bar { display: flex; gap: 8px; }
 .fetch-bar button { padding-inline: 18px; font-size: 0.9rem; }
 #url, #source { border: 1px solid #8b8b94; border-radius: 10px; background: #fafaf9; color: var(--ink); font: 13px/1.55 var(--mono); }
@@ -361,35 +359,89 @@ summary { cursor: pointer; font-weight: 500; }
 #url[aria-invalid="true"] { border-color: var(--stop); }
 :is(#url, #source)::placeholder { color: var(--ink-3); }
 :is(#url, #source):focus-visible { outline-offset: -1px; }
-.source-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.source-head label { margin: 0 auto 0 0; }
-.source-head .note { font-size: 0.82rem; }
-.source-head button { padding: 5px 12px; font-size: 0.85rem; white-space: nowrap; }
-@media (pointer: coarse), (max-width: 560px) { .source-head .note { display: none; } } /* Phones have nothing to drop. */
+.source-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.source-head h2 { margin: 0 auto 0 0; font-size: 1rem; }
+.source-head > button { padding: 6px 12px; font-size: 0.87rem; white-space: nowrap; }
+/* The examples open out of their button. */
+#examples-open { anchor-name: --examples; }
+.menu { position: fixed; inset: 220px auto auto 24px; width: 290px; margin: 0; padding: 6px; border: 0; border-radius: 14px; background: #fff; box-shadow: var(--lift-3); opacity: 0; transform: translateY(-4px) scale(0.98); transform-origin: top right; transition: opacity 140ms ease, transform 180ms var(--ease-out), overlay 180ms allow-discrete, display 180ms allow-discrete; }
+@supports (top: anchor(bottom)) { .menu { position-anchor: --examples; inset: calc(anchor(bottom) + 6px) anchor(right) auto auto; } }
+.menu:popover-open { opacity: 1; transform: none; }
+@starting-style { .menu:popover-open { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+.menu button { display: block; width: 100%; padding: 8px 10px; border-radius: 9px; background: none; color: var(--ink); text-align: left; }
+.menu :is(strong, small) { display: block; }
+.menu strong { font-size: 0.9rem; font-weight: 700; }
+.menu small { color: var(--ink-3); font-size: 0.8rem; font-weight: 400; }
+@media (hover: hover) and (pointer: fine) { .menu button:not(:disabled):hover { background: rgb(17 17 19 / 5%); } }
 #file-error { margin: 0 0 8px; color: var(--stop); font-size: 0.85rem; line-height: 1.4; }
-/* A file is over the page: the editor shows where it will go. */
-#source { transition: background-color 140ms ease, box-shadow 140ms ease; }
-.dropping #source { background: var(--go-soft); box-shadow: 0 0 0 2px var(--go); }
+/* A file is over the page: the card shows where it will go. */
+.editor { transition: box-shadow 140ms ease; }
+.dropping .editor { box-shadow: 0 0 0 2px var(--go), var(--lift-2); }
 #fetch-error { margin: 6px 0 0; color: var(--stop); font-size: 0.85rem; line-height: 1.4; }
-.samples { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 16px; }
-.sample { display: inline-flex; align-items: center; gap: 8px; padding: 6px 13px 6px 11px; border-radius: 99px; background: rgb(17 17 19 / 4.5%); color: var(--ink-2); font-size: 0.87rem; white-space: nowrap; }
-.sample::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--stop)); }
-.sample[data-sample="palm_bank"] { --dot: #0b5a55; }
-.sample[data-sample="brightgrid"] { --dot: #ffb000; }
-.sample[data-sample="harbour_lettings"] { --dot: #1b2c4f; }
-.sample[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink), 0 1px 2px rgb(17 17 19 / 12%); }
+/* One tab for each office. The mark says whether its file is valid. */
+.tab-row { display: flex; align-items: start; gap: 6px; margin-top: 2px; }
+#tabs { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-height: 78px; margin: 0; padding: 2px; overflow-y: auto; scrollbar-width: thin; list-style: none; }
+#tabs li { display: inline-flex; align-items: center; max-width: 220px; border-radius: 99px; background: rgb(17 17 19 / 4.5%); transition: opacity 160ms ease, transform 200ms var(--ease-out), background-color 140ms ease, box-shadow 140ms ease; }
+@starting-style { #tabs li { opacity: 0; transform: scale(0.95); } }
+#tabs button { background: none; color: var(--ink-2); font-size: 0.87rem; }
+#tabs .tab { min-width: 0; padding: 6px 4px 6px 12px; border-radius: 99px 0 0 99px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tabs [data-state="good"] .tab::before { content: "✓ "; color: var(--go); font-weight: 700; }
+#tabs [data-state="bad"] .tab::before { content: "✕ "; color: var(--stop); font-weight: 700; }
+#tabs .tab-close { flex: none; width: 26px; height: 26px; margin-right: 3px; padding: 0; border-radius: 50%; color: var(--ink-3); font-size: 1rem; line-height: 1; }
+#tabs li:has([aria-pressed="true"]) { background: #fff; box-shadow: 0 0 0 1.5px var(--ink), 0 1px 2px rgb(17 17 19 / 12%); }
+#tabs [aria-pressed="true"] { color: var(--ink); }
+#add-file { flex: none; margin-top: 2px; white-space: nowrap; }
 @media (hover: hover) and (pointer: fine) {
-  .sample:not(:disabled):hover { background: rgb(17 17 19 / 9%); color: var(--ink); }
-  .sample[aria-pressed="true"]:hover { background: #fff; }
+  #tabs li:not(:has([aria-pressed="true"])):hover { background: rgb(17 17 19 / 9%); }
+  #tabs .tab-close:hover { background: rgb(17 17 19 / 8%); color: var(--ink); }
 }
-#source { flex: 1; display: block; width: 100%; min-height: 220px; resize: vertical; padding: 12px 14px; scrollbar-width: thin; scrollbar-color: rgb(17 17 19 / 24%) transparent; }
-.editor-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-.editor-actions button { padding: 9px 18px; }
+/* The same office two ways. */
+.view-row { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+.view-row .note { margin: 0; font-size: 0.82rem; }
+.views { display: flex; padding: 3px; border-radius: 12px; background: rgb(17 17 19 / 6%); }
+.views button { padding: 5px 13px; border-radius: 9px; background: none; color: var(--ink-3); font-size: 0.87rem; }
+.views button:not(:disabled):hover { background: none; color: var(--ink); }
+.views button:disabled { opacity: 0.45; }
+.views button[aria-pressed="true"], .views button[aria-pressed="true"]:not(:disabled):hover { background: #fff; color: var(--ink); box-shadow: var(--lift-1); }
+.code { flex: 1; display: flex; flex-direction: column; }
+:is(.office-form, .code)[hidden] { display: none; }
+#validate { padding: 8px 18px; font-size: 0.9rem; }
+[data-view="form"] .editor { min-height: 0; }
+[data-view="form"] :is(.as-read, .fields-card) { display: none; } /* The form needs no list of fields. */
+[data-view="form"] .docs { grid-template-columns: minmax(0, 1fr); }
+
+/* The form: what goes in on the left, what comes out on the right, as in the result. */
+.office-form { flex: 1; }
+.office-form input { width: 100%; min-width: 0; height: 36px; padding: 0 11px; border: 1px solid rgb(17 17 19 / 22%); border-radius: 9px; background: #fff; color: var(--ink); font: 500 0.92rem var(--body); }
+.office-form input::placeholder { color: var(--ink-3); font-weight: 400; }
+.office-form input:focus-visible { outline-offset: -1px; }
+.field { flex: 1; display: grid; gap: 5px; min-width: 0; }
+.field > span, .office-form h4 { margin: 0; color: var(--ink-2); font: 500 0.85rem var(--body); letter-spacing: 0; }
+.service-top { display: flex; align-items: end; gap: 6px; margin-bottom: 14px; }
+.office-form .flow { align-items: start; }
+.office-form .flow > span { margin-top: 31px; }
+.office-form .flow ul:empty { display: none; }
+.office-form h4 { margin-bottom: 6px; }
+.office-form .flow li { position: relative; max-width: 100%; padding-right: 30px; }
+.office-form .flow li span { position: relative; padding-right: 22px; }
+.cross { position: absolute; top: 2px; right: 3px; width: 24px; height: 24px; padding: 0; border-radius: 7px; background: none; color: inherit; font-size: 1rem; line-height: 1; opacity: 0.6; }
+.flow li span .cross { top: -2px; right: -4px; }
+.office-form button.or { padding: 0 6px; margin: 1px 0 0 6px; border-radius: 6px; font-size: 0.8rem; }
+.adder { display: flex; gap: 6px; margin-top: 6px; }
+.flow li .adder { margin: 6px -22px 4px 0; }
+.adder button { flex: none; padding: 0 12px; font-size: 0.85rem; }
+.add-service { margin: 8px 0 0 -4px; }
+@media (hover: hover) and (pointer: fine) { .cross:not(:disabled):hover { background: rgb(17 17 19 / 8%); color: var(--ink); opacity: 1; } }
+
+#source { flex: 1; display: block; width: 100%; margin-top: 12px; min-height: 220px; resize: vertical; padding: 12px 14px; scrollbar-width: thin; scrollbar-color: rgb(17 17 19 / 24%) transparent; }
+.editor-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.editor-actions .secondary { padding: 8px 14px; font-size: 0.87rem; }
 .editor-actions .note { margin: 0 0 0 auto; font-size: 0.82rem; text-align: right; }
 
 /* Right: the result, then the specification. */
 .tool-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-#result { border-radius: 20px; }
+#result { scroll-margin-top: 68px; position: relative; border-radius: 20px; }
+.example-tag { float: right; margin: 5px 0 0 12px; color: var(--ink-3); font: 500 0.75rem var(--mono); }
 .file-list { list-style: none; margin: 0; padding: 0; }
 .file-list > li { margin-top: 14px; }
 .file-list h3 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 1.1rem; }
@@ -404,47 +456,83 @@ summary { cursor: pointer; font-weight: 500; }
 .flow li span { display: block; color: var(--ink-3); font-weight: 400; }
 .flow .outputs li { background: var(--go-soft); color: var(--go); box-shadow: inset 0 0 0 1px rgb(11 122 83 / 14%); font-weight: 700; }
 .errors { margin: 10px 0 0; padding: 0; border-radius: 12px; background: var(--stop-soft); list-style: none; }
-.errors li { display: grid; gap: 2px; padding: 10px 14px; }
+.errors li { display: flex; align-items: center; gap: 10px; padding: 4px 12px 4px 4px; }
+.errors .secondary { flex: none; padding: 6px 12px; font-size: 0.85rem; }
+button.error-text { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 7px 10px; background: none; color: var(--ink); text-align: left; }
+.error-text strong { font-size: 0.92rem; font-weight: 700; }
+@media (hover: hover) and (pointer: fine) { button.error-text:not(:disabled):hover { background: rgb(200 30 58 / 6%); } }
 .errors li + li { border-top: 1px solid rgb(200 30 58 / 12%); }
-.errors code { color: var(--stop); font-weight: 500; overflow-wrap: anywhere; }
-.errors span { color: var(--ink-2); font-size: 0.9rem; line-height: 1.4; overflow-wrap: anywhere; }
+.errors code { color: var(--stop); font-size: 0.78rem; overflow-wrap: anywhere; }
+.errors span { color: var(--ink-2); font-size: 0.88rem; font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
 /* Drawn a little smaller, or the names on a line of three offices would touch the numbers. */
 #result .graph { zoom: 0.9; margin: 12px -13px 0; }
 @media (max-width: 1320px) { #result .graph { zoom: 0.84; } }
 #loop-choice { margin-top: 12px; }
-:is(#loop-words, #change) h3 { margin: 10px 0 6px; font-size: 1rem; }
-/* Files that are all valid: one line of names, so the graph gets the room. */
-.file-list.compact { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; }
-.file-list.compact > li { margin: 0; }
-.file-list.compact h3 { gap: 6px; font-size: 0.87rem; font-weight: 500; letter-spacing: 0; }
-.file-list.compact small { order: -1; margin: 0; font-size: 0; }
-.file-list.compact small::before { content: "✓"; font-size: 0.87rem; font-weight: 700; }
+:is(#loop-words, #names, #change) h3 { margin: 10px 0 6px; font-size: 1rem; }
+.words-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.words-head h3 { margin: 6px 0 !important; }
+.words-head button { flex: none; }
 #loop-words .fixes { display: grid; gap: 6px; }
 .fixes li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 6px 6px 14px; border-radius: 12px; background: rgb(17 17 19 / 3%); }
 .fixes strong { color: var(--ink); }
 .fixes button { flex: none; padding: 6px 14px; font-size: 0.87rem; }
 @media (hover: hover) and (pointer: fine) { .fixes button:not(:disabled):hover { background: var(--go-soft); box-shadow: 0 0 0 1.5px var(--go); } }
+.fixes form { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 180px) auto; align-items: center; gap: 4px 10px; }
+.fixes .error, .link-names .error { grid-column: 1 / -1; margin: 2px 0 4px; color: var(--stop) !important; font-size: 0.85rem; }
+:is(.fixes input, .link-names select) { min-width: 0; height: 34px; padding: 0 10px; border: 1px solid rgb(17 17 19 / 18%); border-radius: 9px; background: #fff; color: var(--ink); font: 500 0.87rem var(--body); }
+/* A question about names, and what people bring from elsewhere. */
+.question { margin-top: 14px; padding: 14px 16px; border-radius: 12px; background: rgb(17 17 19 / 3%); }
+.question p { margin: 0; }
+.question .note, #names > .note { margin: 3px 0 11px; font-size: 0.87rem; line-height: 1.45; }
+#names .words-head { margin: 8px 0 0; }
+/* A row that asks something, with its answers at the end. */
+.asks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ask { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 14px; border-radius: 12px; background: rgb(17 17 19 / 3%); font-size: 0.92rem; }
+.ask > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ask button { flex: none; padding: 6px 12px; font-size: 0.87rem; }
+.answered { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; color: var(--ink-3); font-size: 0.87rem; }
+.answered button { flex: none; }
+/* Before anything is added: the way through the page. */
+.start[hidden] { display: none; }
+.start ol { display: grid; gap: 14px; margin: 18px 0; padding: 0; counter-reset: step; list-style: none; }
+.start li { position: relative; padding-left: 38px; color: var(--ink-2); font-size: 0.93rem; line-height: 1.45; counter-increment: step; }
+.start li::before { content: counter(step); position: absolute; left: 0; top: 1px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgb(17 17 19 / 6%); color: var(--ink); font-size: 0.8rem; font-weight: 700; }
+.start strong { display: block; color: var(--ink); }
+/* Phones and narrow windows: the result is further down, so a bar says what it is. */
+.see-result { display: none; }
+@media (max-width: 900px) {
+  [data-result="shown"][data-result-seen="false"] .see-result { position: fixed; z-index: 15; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 99px; translate: -50% 0; color: rgb(255 255 255 / 72%); font-size: 0.9rem; white-space: nowrap; box-shadow: var(--lift-3); }
+  .see-result strong { color: #fff; }
+  .see-result::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #a2a2ab; }
+  .see-result[data-mode="loop"]::before { background: #ff6b81; }
+  .see-result[data-mode="path"]::before { background: #3ddc97; }
+}
+.more { margin-top: 12px; font-size: 0.87rem; }
+.more summary { display: flex; align-items: center; gap: 9px; width: max-content; color: var(--ink-3); list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::before { content: ""; width: 5px; height: 5px; margin-left: 2px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(-45deg); transition: transform 200ms var(--ease-out); }
+.more[open] summary::before { transform: translateY(-2px) rotate(45deg); }
+.link-names { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 8px; color: var(--ink-3); }
+.link-names button { padding: 7px 14px; font-size: 0.87rem; }
 #change:not(:empty) { margin-top: 14px; padding: 4px 16px 16px; border-radius: 12px; background: rgb(17 17 19 / 3%); }
 #change p { margin: 10px 0 12px; color: var(--ink-2); font-size: 0.9rem; }
-.diff { display: grid; border-radius: 10px; background: #fff; box-shadow: var(--lift-1); overflow: hidden; font: 13px/1.5 var(--mono); }
+.diff { display: grid; border-radius: 10px; background: #fff; box-shadow: var(--lift-1); overflow: hidden; font-size: 0.9rem; }
 .diff > * { padding: 5px 12px; font: inherit; text-decoration: none; overflow-wrap: anywhere; }
-.diff code { color: var(--ink-3); }
 .diff del { background: var(--stop-soft); color: var(--stop); }
 .diff ins { background: var(--go-soft); color: var(--go); }
 .diff del::before { content: "− "; }
 .diff ins::before { content: "+ "; }
 #loop-words :is(ul, p) { margin: 0; padding-left: 0; list-style: none; color: var(--ink-2); font-size: 0.9rem; }
-.together { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 14px 0 0; color: var(--ink-2); font-size: 0.9rem; }
-.together button { padding: 7px 14px; font-size: 0.87rem; }
-.together:has([aria-pressed="true"]), #result:has(.fixes, #change > *) .together { display: none; }
 
+.spec-card[hidden] { display: none; }
+#loop-words > .note { margin: 0 0 10px; color: var(--ink-3); }
 .spec-card { position: relative; border-radius: 20px; background: #18181b; color: #ececef; box-shadow: var(--lift-2); }
 .spec-card :focus-visible { outline-color: #fff; outline-offset: -4px; }
 .spec-card summary { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 170px 0 20px; border-radius: 20px; font-size: 0.95rem; list-style: none; }
 .spec-card summary::-webkit-details-marker { display: none; }
 .spec-card summary::before { content: ""; width: 6px; height: 6px; border: solid #a1a1aa; border-width: 0 1.7px 1.7px 0; transform: rotate(-45deg); transition: transform 200ms var(--ease-out); }
 .spec-card [open] summary::before { transform: translateY(-2px) rotate(45deg); }
-.spec-card pre { max-height: calc(var(--pane) - 180px); margin: 0; padding: 2px 20px 18px; overflow: auto; border-radius: 0 0 20px 20px; font: 12.5px/1.55 var(--mono); scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 24%) transparent; }
+.spec-card pre { max-height: max(200px, calc(var(--pane) - 385px)); margin: 0; padding: 2px 20px 18px; overflow: auto; border-radius: 0 0 20px 20px; font: 12.5px/1.55 var(--mono); scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 24%) transparent; }
 /* Both labels share one place, so the button keeps its width while they trade. */
 #copy { position: absolute; top: 10px; right: 10px; display: grid; min-height: 32px; padding: 5px 13px; background: rgb(255 255 255 / 11%); color: #fff; font-size: 0.85rem; }
 #copy span { grid-area: 1 / 1; transition: opacity 140ms ease, transform 200ms var(--ease-out); }
@@ -464,7 +552,20 @@ summary { cursor: pointer; font-weight: 500; }
   .editor { min-height: 0; }
   #source { flex: none; height: 300px; }
 }
-@media (pointer: coarse) { #url, #source { font-size: 16px; } } /* Smaller text makes phones zoom in. */
+@media (max-width: 560px) {
+  .fixes form { grid-template-columns: minmax(0, 1fr) auto; }
+  .fixes form > span { grid-column: 1 / -1; }
+  .link-names { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .tab-row { flex-direction: column; }
+  .view-row { flex-wrap: wrap; }
+  .office-form .flow { grid-template-columns: minmax(0, 1fr); }
+  .office-form .flow > span { display: none; }
+  .ask { flex-wrap: wrap; justify-content: end; padding: 9px 8px 8px 14px; }
+  .ask > :first-child { flex-basis: 100%; }
+  .errors li { flex-wrap: wrap; }
+  .errors .secondary { margin: 0 0 8px 10px; }
+}
+@media (pointer: coarse) { :is(#url, #source, .office-form input, .fixes input, .link-names select) { font-size: 16px; } } /* Smaller text makes phones zoom in. */
 @media (max-width: 560px) { .editor-actions { flex-wrap: wrap; } .editor-actions .note { margin: 0; text-align: left; } }
 
 /* ---- Smaller windows */

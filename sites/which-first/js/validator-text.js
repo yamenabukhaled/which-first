@@ -75,6 +75,11 @@ export function readError(message) {
   return { field: message.slice(0, colon), reason: reason[0].toUpperCase() + reason.slice(1) };
 }
 
+/** An id made from a name's words, or "" for a name in an alphabet that ids cannot use. */
+export function idFrom(name) {
+  return name.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "_").replace(/^[_0-9]+|_+$/g, "").slice(0, 50);
+}
+
 const MAX_FILE_BYTES = 1000000; // Far above any real file. checkText() has its own, lower limit.
 
 /** Why files the visitor picked cannot be opened, or "". Looks only at the names and sizes. */
@@ -83,25 +88,6 @@ export function filesProblem(files) {
   if (other) return `${other.name} is not a .json file.`;
   const large = files.find((file) => file.size > MAX_FILE_BYTES);
   return large ? `${large.name} is too large. A requires.json file is usually a few kilobytes.` : "";
-}
-
-/**
- * Make one text of the files the visitor opened. One file stays exactly as it is, mistakes
- * included. Several become one list, so loops between them can be found.
- *
- * @param {{name: string, text: string}[]} files The files' names and contents.
- * @return {string} The text for the editor.
- */
-export function joinFiles(files) {
-  if (files.length === 1) return files[0].text;
-  const parsed = files.map(({ name, text }) => {
-    try {
-      return JSON.parse(text);
-    } catch {
-      throw new Error(`${name} is not valid JSON. Open it on its own to see the mistake.`);
-    }
-  });
-  return JSON.stringify(parsed.flat(), null, 2); // A file may already hold a list.
 }
 
 /** Turn what someone typed into the address of a requires.json file. A bare site gets the usual path. */

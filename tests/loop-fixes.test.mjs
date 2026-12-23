@@ -6,7 +6,7 @@ import test from "node:test";
 const HUB = new URL("../dist/local/which-first/", import.meta.url);
 const { findFixes, fixedScene } = await import(new URL("js/loop-fixes.js", HUB));
 const { checkText } = await import(new URL("js/requires-json/check-text.js", HUB));
-const FILES = JSON.parse(await readFile(new URL("example-requires.json", HUB), "utf8"));
+const FILES = await Promise.all(["palm-bank", "brightgrid", "harbour-lettings"].map(async (name) => JSON.parse(await readFile(new URL(`../${name}/requires.json`, HUB), "utf8"))));
 const check = (files) => checkText(JSON.stringify(files));
 
 test("each of the three offices could remove the loop alone, and the changed files are valid", () => {

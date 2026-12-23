@@ -5,7 +5,9 @@
 // for that one first and accepts the old document instead. It accepts the same documents
 // as before. Only which one it asks for first is different.
 import { loopPicture } from "./graph-scene.js";
+import { documentIdFor } from "./office-files.js";
 import { checkText } from "./requires-json/check-text.js";
+import { listOutsideDocuments } from "./requires-json/graph.js";
 
 const MAX_TRIES = 12; // Each try checks every file again.
 
@@ -17,20 +19,62 @@ const MAX_TRIES = 12; // Each try checks every file again.
  *   files, loopsLeft}. "files" is a changed copy of all files, and "office" the changed one.
  */
 export function findFixes(files, loop, loopCount) {
-  return loop.breaks.slice(0, MAX_TRIES).flatMap((item) => {
-    const fix = askForSubstitute(files, item);
-    const { problem, graph, loops } = checkText(JSON.stringify(fix.files));
-    return !problem && graph && loops.length < loopCount ? [{ ...fix, loopsLeft: loops.length }] : [];
+  return loop.breaks.slice(0, MAX_TRIES).flatMap((item) => checked(askForSubstitute(files, item), loopCount) || []);
+}
+
+/**
+ * When no office accepts anything that helps, one of them would need a new rule. List where,
+ * with documents people already bring to these offices from elsewhere.
+ *
+ * @return {object[]} For each arrow of the loop: {service, askedFor, office, ideas}. "ideas"
+ *   are document names. The page asks, because only the office can say what it would accept.
+ */
+export function findOpenings(graph, loop) {
+  const outside = listOutsideDocuments(graph);
+  return loop.edges.map((edge) => {
+    const service = graph.services.get(edge.from);
+    const known = service.needs.flatMap((need) => [need.document, ...(need.accepts_instead || []).map((option) => option.document)]);
+    return {
+      service: edge.from,
+      askedFor: edge.document,
+      office: service.organization.name,
+      ideas: outside.filter((id) => !known.includes(id)).map((id) => graph.documents.get(id)),
+    };
   });
+}
+
+/**
+ * Try a document that an office does not accept today.
+ *
+ * @param {string} name The document, in the visitor's words.
+ * @return {object|null} A fix as in findFixes(), or null if the loop would still be there.
+ */
+export function tryDocument(files, { service, askedFor }, name, loopCount) {
+  const id = documentIdFor(files, name);
+  const changed = structuredClone(files);
+  const { office, need } = locate(changed, service, askedFor);
+  if (!office.documents[id]) office.documents[id] = name.trim();
+  if (!need.accepts_instead?.some((option) => option.document === id)) need.accepts_instead = [...(need.accepts_instead || []), { document: id }];
+  return checked(askForSubstitute(changed, { service, askedFor, substitute: id }), loopCount);
+}
+
+/** Only a fix that leaves every file valid and fewer loops is worth showing. */
+function checked(fix, loopCount) {
+  const { problem, graph, loops } = checkText(JSON.stringify(fix.files));
+  return !problem && graph && loops.length < loopCount ? { ...fix, loopsLeft: loops.length } : null;
+}
+
+function locate(files, key, askedFor) {
+  const office = files.find((file) => file.services.some((service) => `${file.organization.id}/${service.id}` === key));
+  const s = office.services.findIndex((service) => `${office.organization.id}/${service.id}` === key);
+  const service = office.services[s];
+  const n = service.needs.findIndex((need) => need.document === askedFor);
+  return { office, service, need: service.needs[n], field: `services[${s}].needs[${n}].document` };
 }
 
 function askForSubstitute(files, { service: key, askedFor, substitute }) {
   const changed = structuredClone(files);
-  const office = changed.find((file) => file.services.some((service) => `${file.organization.id}/${service.id}` === key));
-  const s = office.services.findIndex((service) => `${office.organization.id}/${service.id}` === key);
-  const service = office.services[s];
-  const n = service.needs.findIndex((need) => need.document === askedFor);
-  const need = service.needs[n];
+  const { office, service, need, field } = locate(changed, key, askedFor);
   const option = need.accepts_instead.find((entry) => entry.document === substitute);
   // A need has no note of its own, so the substitute's conditions move to the service.
   if (option.exception_notes) {
@@ -39,7 +83,7 @@ function askForSubstitute(files, { service: key, askedFor, substitute }) {
   }
   need.document = substitute;
   need.accepts_instead = need.accepts_instead.map((entry) => (entry === option ? { document: askedFor } : entry));
-  return { service: key, askedFor, substitute, field: `services[${s}].needs[${n}].document`, office, files: changed };
+  return { service: key, askedFor, substitute, field, office, files: changed };
 }
 
 /**

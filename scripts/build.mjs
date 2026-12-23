@@ -56,10 +56,8 @@ async function buildSite(name) {
   await cp(at("sites", name), out, { recursive: true });
   if (site.kind === "hub") {
     await cp(at("packages", "requires-json", "requires.schema.json"), path.join(out, "requires.schema.json"));
-    // Copies made now, so showing a partner's logo or the example contacts no partner.
+    // Copies made now, so showing a partner's logo contacts no partner.
     for (const partner of site.partners) await cp(at("sites", partner, "logo.svg"), path.join(out, "logos", `${partner}.svg`));
-    const example = await Promise.all(site.partners.map((partner) => readJson(at("sites", partner, "requires.json"))));
-    await writeFile(path.join(out, "example-requires.json"), toJson(example));
   }
 
   // 2. Write the files that depend on this site's settings and on the environment.

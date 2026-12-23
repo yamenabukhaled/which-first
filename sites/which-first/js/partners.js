@@ -17,7 +17,7 @@ export async function loadRequires(partner) {
     redirect: "error", // A redirect could lead to a site the visitor did not agree to.
     cache: "no-store",
     signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
+  }).catch(() => { throw new Error("the site did not answer. It may be offline"); });
   if (!response.ok) throw new Error(`it answered ${response.status}`);
   const text = await response.text();
   if (text.length > MAX_CHARACTERS) throw new Error("its file is too large");
