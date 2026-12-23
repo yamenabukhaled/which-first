@@ -27,7 +27,7 @@
     <main>
       <section id="gate" class="gate" aria-labelledby="gate-heading">
         <h1 id="gate-heading">Stuck in a paperwork loop? <span>Find out what to do first.</span></h1>
-        <p class="lead">Every office wants a paper that only another office can give you. Each one publishes its own rules, so your browser can read them together and find the way out.</p>
+        <p class="lead">Each office wants paperwork from the next. Load their rules to break the loop.</p>
         <button id="load" class="primary" type="button">Load rules from 3 independent sites</button>
         <p class="promise">Your click is the permission. Until then no office is contacted, and nothing about you is ever part of this request.</p>
 
@@ -95,7 +95,11 @@
         <div id="loops"></div>
       </details>
     </main>
-    <footer class="site-footer">A demo with made-up companies and made-up rules. It gives no legal, visa or financial advice.</footer>
+    <footer class="site-footer">
+      A demo with made-up companies and made-up rules. It gives no legal, visa or financial advice.
+      <button type="button" class="quiet origins" popovertarget="origins">3 independent origins <span aria-hidden="true">↗</span></button>
+      <ul id="origins" class="origins-list" popover aria-label="The offices' own websites">@@originLinks@@</ul>
+    </footer>
     <p id="step-message" class="toast" role="status"></p>
     <div id="assistant-scrim" class="scrim"></div>
     <div id="assistant-drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="assistant-heading" inert>

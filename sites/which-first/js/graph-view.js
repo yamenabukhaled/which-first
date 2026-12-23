@@ -9,6 +9,8 @@ import { edgeKey } from "./graph-scene.js";
 const SVG = "http://www.w3.org/2000/svg";
 const NODE_HEIGHT = 60;
 const REACH = 130; // How far an office can be dragged from its place, in pixels.
+export const MOVE_TIME = 520; // From one line to another, in milliseconds. The step cards use it too.
+const LOOP_TIME = 700; // Into or out of a loop: the big move.
 export const COLUMN_GAP = 12; // The step cards' gap in theme.css, so each node sits above its card.
 
 function make(tag, attributes = {}, parent = null, text = "") {
@@ -21,6 +23,7 @@ function make(tag, attributes = {}, parent = null, text = "") {
 
 const mix = (a, b, t) => a + (b - a) * t;
 const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
+const between0and1 = (value) => Math.min(1, Math.max(0, value));
 const cut = (text, length) => (text.length > length ? `${text.slice(0, Math.max(1, length - 1))}…` : text);
 
 // ---- Poses -------------------------------------------------------------------------
@@ -76,14 +79,22 @@ function rowPose({ nodes }, width) {
 
 const POSES = { loop: ringPose, path: linePose, done: linePose, stuck: rowPose };
 
-/** The pose between two poses. Things in only one of them fade in or out in place. */
+/**
+ * The pose between two poses. Things in only one of them fade in place: the old ones leave
+ * in the first part of the move and the new ones arrive in the last part.
+ */
 function between(a, b, t) {
   const blend = (from, to) => {
     const result = new Map();
     for (const key of new Set([...from.keys(), ...to.keys()])) {
       const start = from.get(key) || { ...to.get(key), opacity: 0 };
       const end = to.get(key) || { ...from.get(key), opacity: 0 };
-      result.set(key, Object.fromEntries(Object.keys(end).map((name) => [name, mix(start[name], end[name], t)])));
+      const at = Object.fromEntries(Object.keys(end).map((name) => [name, mix(start[name], end[name], t)]));
+      // Offices that swap places pass each other, so their names step back on the way.
+      if (Math.abs(end.x - start.x) > 40 && start.below && end.below) at.below *= 1 - 0.9 * Math.sin(Math.PI * t);
+      if (!to.has(key)) at.opacity = start.opacity * (1 - between0and1(t / 0.45));
+      if (!from.has(key)) at.opacity = end.opacity * between0and1((t - 0.45) / 0.55);
+      result.set(key, at);
     }
     return result;
   };
@@ -166,15 +177,22 @@ export class GraphView {
     }).observe(box);
   }
 
+  /** Will this scene start from its loop? Only if a loop, or nothing yet, is on screen. */
+  breaksLoop(scene) {
+    return Boolean(scene.loop) && (!this.scene || this.scene.mode === "loop");
+  }
+
   /**
-   * Show a scene. A path that breaks a loop plays in three parts: the loop, the arrow
-   * snapping, then the line. Everything played comes from the scene.
+   * Show a scene. Going from a loop to a path plays in three parts: the loop, the arrow
+   * snapping, then the line. Any other change goes straight from what is on screen now,
+   * even in the middle of a move. Everything played comes from the scene.
    *
    * @param {object} scene From graph-scene.js.
-   * @param {{replay?: boolean}} options replay: show the loop first even if it is not on screen.
    */
-  show(scene, { replay = false } = {}) {
-    const before = this.scene;
+  show(scene) {
+    const breaksLoop = this.breaksLoop(scene);
+    const time = [scene.mode, this.scene?.mode].includes("loop") ? LOOP_TIME : MOVE_TIME;
+    const alreadyThere = Boolean(this.scene) && !this.frame; // The loop is on screen, and still.
     this.scene = scene;
     this.width = this.box.clientWidth || 800;
     this.box.dataset.mode = scene.mode;
@@ -184,13 +202,12 @@ export class GraphView {
       this.finish();
       return;
     }
-    const last = { picture: scene, tone: scene.mode, pose: POSES[scene.mode](scene, this.width), time: 700 };
+    const last = { picture: scene, tone: scene.mode, pose: POSES[scene.mode](scene, this.width), time };
     const parts = [last];
-    if (scene.loop && (replay || !before || before.mode === "loop")) {
+    if (breaksLoop) {
       const ring = ringPose(scene.loop, this.width);
       const snapped = { ...ring, edges: new Map(ring.edges) };
       for (const key of scene.broken) snapped.edges.set(key, { ...ring.edges.get(key), gap: 1 });
-      const alreadyThere = before?.mode === "loop";
       parts.unshift(
         { picture: scene.loop, tone: "loop", pose: ring, time: alreadyThere ? 120 : 750 },
         { picture: scene.loop, tone: "snap", pose: snapped, time: 560, broken: scene.broken },
@@ -203,6 +220,7 @@ export class GraphView {
   /** Jump to the end of the current scene. */
   finish() {
     cancelAnimationFrame(this.frame);
+    this.frame = 0;
     this.width = this.box.clientWidth || 800;
     this.pose = POSES[this.scene.mode](this.scene, this.width);
     this.dress({ picture: this.scene, tone: this.scene.mode });
@@ -224,6 +242,7 @@ export class GraphView {
       if (t < 1) this.frame = requestAnimationFrame(step);
       else if (rest.length) this.play(rest);
       else {
+        this.frame = 0;
         this.pose = part.pose;
         this.sweep();
       }

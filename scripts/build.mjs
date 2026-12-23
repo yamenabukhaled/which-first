@@ -72,7 +72,10 @@ async function buildSite(name) {
     linkLabels: JSON.stringify(Object.fromEntries(partners.map((partner) => [partner.network, partner.name]))),
     exceptionDeskTools: JSON.stringify(["website_get_plan", ...partners.map((partner) => partner.network)]),
     masthead: site.kind === "partner" ? (await read(path.join(out, "masthead.html"))).trim() : "",
-    assistantSection: (await read(at("packages", "site-kit", "assistant-section.html"))).trim(),
+    // Plain links, for the hub's footer. Nothing is contacted until one is clicked.
+    originLinks: partners.map(({ name: partner, origin }) => `<li><a href="${origin}/" target="_blank" rel="noopener">${partner} <span>${new URL(origin).host}</span></a></li>`).join(""),
+    // The hub has its own version, because its assistant lives in a drawer.
+    assistantSection: (await read(site.kind === "hub" ? at("sites", name, "assistant-section.html") : at("packages", "site-kit", "assistant-section.html"))).trim(),
   };
   for (const page of site.kind === "hub" ? ["index.html", "validator.html"] : ["index.html"]) {
     await writeFile(path.join(out, page), fill(await read(path.join(out, page)), words));
@@ -81,7 +84,7 @@ async function buildSite(name) {
   await writeFile(hocon, fill(await read(path.join(out, "network.hocon")), words));
   await writeFile(path.join(out, "styles.css"), await styles(site, out));
   // These are now part of the files above.
-  for (const file of ["site.json", "network.hocon", "theme.css", "partner.css", "masthead.html"]) await rm(path.join(out, file), { force: true });
+  for (const file of ["site.json", "network.hocon", "theme.css", "partner.css", "masthead.html", "assistant-section.html"]) await rm(path.join(out, file), { force: true });
   await writeFile(path.join(out, "agent-manifest.json"), toJson(makeManifest(site, partners)));
   await writeFile(path.join(out, "links.json"), toJson({ version: 1, networks: { [site.network]: {} } }));
   await writeFile(path.join(out, "site-config.js"), siteConfig(site, partners));

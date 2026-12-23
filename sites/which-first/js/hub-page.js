@@ -5,10 +5,14 @@
 import { AssistantDrawer } from "./assistant-drawer.js";
 import { el } from "./dom.js";
 import { planScene, shortName } from "./graph-scene.js";
-import { GraphView } from "./graph-view.js";
+import { GraphView, MOVE_TIME } from "./graph-view.js";
 import { confirmWithPartner, loadRequires } from "./partners.js";
 
 const MESSAGE_TIME = 9000;
+const ICONS = {
+  paper: "M4 2.5h5l3 3v8H4zM9 2.5v3h3",
+  arrow: "M3 8h10M9 4l4 4-4 4",
+};
 const BREAK_TEXT = { held: "you have it", obtainable: "you can get it", missing: "you don't have it" };
 
 export class HubPage {
@@ -31,7 +35,6 @@ export class HubPage {
         el("img", "", { src: partner.logo, alt: "", width: 40, height: 40 }),
         el("div", "", {}, [
           el("a", partner.name, { href: `${partner.origin}/`, target: "_blank", rel: "noopener" }),
-          el("span", new URL(partner.origin).host, { className: "address" }),
           partner.statusElement,
         ]),
       ]);
@@ -89,7 +92,7 @@ export class HubPage {
     }
     this.buildPresets();
     this.buildChecklist();
-    this.render({ replay: true });
+    this.render();
     document.querySelector("#verdict").focus({ preventScroll: true }); // The pressed button is gone.
   }
 
@@ -98,15 +101,15 @@ export class HubPage {
     partner.statusElement.dataset.state = state;
   }
 
-  render({ replay = false } = {}) {
+  render() {
     const scene = planScene(this.planner);
     this.scene = scene;
     this.renderPresets();
     this.renderChecklist();
-    this.renderPlan(scene, replay);
+    this.renderPlan(scene, this.graph.breaksLoop(scene));
     this.renderLoops();
     this.renderGlance(null);
-    this.graph.show(scene, { replay });
+    this.graph.show(scene);
   }
 
   buildPresets() {
@@ -140,11 +143,11 @@ export class HubPage {
     document.querySelector("#reset").disabled = active === buttons[0] && !this.planner.receipts.length;
   }
 
-  /** Replace the ticks with a preset's, and play the picture from the loop onward. */
+  /** Replace the ticks with a preset's. */
   usePreset(preset) {
     this.planner.checklist.change(this.planner.changeTo(preset.documents));
     this.say("");
-    this.render({ replay: true });
+    this.render();
   }
 
   buildChecklist() {
@@ -170,7 +173,8 @@ export class HubPage {
     document.querySelector("#tick-count").textContent = `${count} ${count === 1 ? "tick is" : "ticks are"} saved in this browser only: the kind of document, never the document.`;
   }
 
-  renderPlan(scene, replay) {
+  /** @param {boolean} afresh The picture plays the loop first, so every card arrives after it. */
+  renderPlan(scene, afresh) {
     const plan = this.planner.plan();
     document.querySelector("#verdict").dataset.mode = scene.mode;
     document.querySelector("#graph-status").textContent = scene.title;
@@ -180,16 +184,21 @@ export class HubPage {
     // One card under each node of the line, in the same order. Without a line, only the
     // steps that are still possible.
     const steps = document.querySelector("#steps");
-    const shown = new Set(replay ? [] : [...steps.children].map((card) => card.dataset.step));
+    // Where each card is now, even in the middle of a move.
+    const places = new Map(afresh ? [] : [...steps.children].map((card) => [card.dataset.step, card.getBoundingClientRect()]));
     const doneNodes = ["path", "done"].includes(scene.mode) ? scene.nodes.filter((node) => node.state === "done") : [];
     steps.replaceChildren(
       ...doneNodes.map((node) => this.doneItem(node.id)),
       ...plan.steps.map((step, index) => this.stepItem(step, index)),
     );
-    // Only cards that were not there before slide in.
-    for (const card of steps.children) if (!shown.has(card.dataset.step)) card.classList.add("arriving");
     steps.style.setProperty("--columns", Math.max(1, steps.children.length));
     steps.hidden = !steps.children.length;
+    // New cards rise in. The others slide to their new place together with their office above.
+    for (const card of steps.children) {
+      const from = places.get(card.dataset.step);
+      if (from) HubPage.slide(card, from);
+      else card.classList.add("arriving");
+    }
 
     const blocked = document.querySelector("#blocked");
     blocked.hidden = plan.status !== "blocked";
@@ -213,6 +222,14 @@ export class HubPage {
     );
   }
 
+  /** Move a card from its old place to where it is now, in step with GraphView's move. */
+  static slide(card, from) {
+    const to = card.getBoundingClientRect();
+    const [x, y] = [from.left - to.left, from.top - to.top];
+    if (Math.hypot(x, y) < 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    card.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: MOVE_TIME, easing: "cubic-bezier(0.65, 0, 0.35, 1)" });
+  }
+
   /** The top of a step card: number, state, service and office. */
   stepHead(key, number, state) {
     const partner = this.planner.partnerOf(key);
@@ -223,14 +240,33 @@ export class HubPage {
     ];
   }
 
+  /** The tinted row with the documents a step gives. Its words are read out, not shown. */
+  resultRow(words, ids) {
+    return el("p", "", { className: "result" }, [
+      HubPage.icon("arrow"),
+      el("span", "", {}, [
+        el("span", `${words}: `, { className: "visually-hidden" }),
+        ids.map((id) => shortName(this.planner.documentName(id))).join(" + "),
+      ]),
+    ]);
+  }
+
+  static icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    for (const [key, value] of Object.entries({ viewBox: "0 0 16 16", width: 16, height: 16, "aria-hidden": "true" })) svg.setAttribute(key, value);
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", ICONS[name]);
+    svg.append(path);
+    return svg;
+  }
+
   /** The card of a service whose documents the visitor already holds. */
   doneItem(key) {
     const service = this.planner.graph.services.get(key);
     const receipt = this.planner.receipts.findLast((item) => item.key === key);
     const item = el("li", "", { className: "step done" }, [
       ...this.stepHead(key, "Done", "✓"),
-      el("p", "You have", { className: "step-label" }),
-      el("p", service.issues.map((id) => shortName(this.planner.documentName(id))).join(", "), { className: "issues" }),
+      this.resultRow("You have", service.issues),
       ...(receipt ? [el("p", "Reference ", { className: "note reference" }, [el("code", receipt.reference)])] : []),
     ]);
     item.dataset.step = key;
@@ -241,26 +277,27 @@ export class HubPage {
     const { planner } = this;
     const service = planner.graph.services.get(step.service);
     const partner = planner.partnerOf(step.service);
-    const names = (ids) => ids.map((id) => shortName(planner.documentName(id))).join(", ");
     const isNext = index === 0;
+    // Marked in green: papers that an earlier step gave you. They tie the cards together.
+    const earned = new Set(planner.plan().steps.slice(0, index).flatMap((earlier) => earlier.issues));
     const nextWords = this.scene.nodes.some((node) => node.state === "done") ? "Next up" : "Start here";
     const item = el("li", "", { className: isNext ? "step next" : "step" }, [
       ...this.stepHead(step.service, `Step ${index + 1}`, isNext ? nextWords : ""),
-      el("p", "Hand over", { className: "step-label" }),
-      el("ul", "", {}, step.uses.map((use) => {
-        const line = el("li", shortName(planner.documentName(use.document)));
-        if (use.substitute) {
-          line.append(
-            " ",
-            el("span", "substitute", { className: "tag" }),
-            el("span", `Instead of ${shortName(planner.documentName(use.askedFor))}. ${use.note}`, { className: "note" }),
-          );
-        }
-        return line;
-      })),
-      el("div", "", { className: "step-get" }, [
-        el("p", "You get", { className: "step-label" }),
-        el("p", names(step.issues), { className: "issues" }),
+      el("div", "", { className: "exchange" }, [
+        el("p", "", { className: "brings" }, [
+          HubPage.icon("paper"),
+          el("span", "", {}, [
+            el("span", "Hand over: ", { className: "visually-hidden" }),
+            ...step.uses.flatMap((use, at) => [
+              at ? " + " : "",
+              el("span", shortName(planner.documentName(use.document)), { className: earned.has(use.document) ? "earned" : "" }),
+            ]),
+          ]),
+        ]),
+        this.resultRow("You get", step.issues),
+        ...step.uses.filter((use) => use.substitute).map((use) => el("p", "", { className: "note" }, [
+          el("strong", `${shortName(planner.documentName(use.document))} replaces ${shortName(planner.documentName(use.askedFor))}.`), ` ${use.note}`,
+        ])),
       ]),
     ]);
     item.dataset.step = step.service;
@@ -329,20 +366,10 @@ export class HubPage {
       el("h3", "Ask an office's assistant about it"),
       el("p", "", {}, loop.questions.flatMap(({ partner, text }) => {
         const button = el("button", `Ask ${partner.name}`, { type: "button", className: "secondary" });
-        button.addEventListener("click", () => HubPage.fillChat(`Ask ${partner.name}: ${text}`));
+        button.addEventListener("click", () => AssistantDrawer.ask(`Ask ${partner.name}: ${text}`));
         return [button, " "];
       })),
     ])));
-  }
-
-  /** Open the assistant with a question in its box. The visitor reads it and presses Send. */
-  static fillChat(text) {
-    AssistantDrawer.open();
-    const input = document.querySelector("#ns-input");
-    if (!input) return;
-    input.value = text;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.focus({ preventScroll: true });
   }
 
   /** Show a short message over the page. It leaves by itself unless something is waiting. */

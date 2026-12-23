@@ -48,12 +48,21 @@ button.quiet:disabled { opacity: 0.45; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: rgb(255 255 255 / 38%); transition: background-color 200ms ease; }
 body:has(#assistant-status[data-state="ready"]) .status-dot { background: #3ddc97; box-shadow: 0 0 0 3px rgb(61 220 151 / 22%); }
 .site-footer { padding: 4px 24px 24px; text-align: center; color: var(--ink-3); font-size: 0.82rem; }
+/* One quiet button for the offices' own sites. The list opens above it, out of its corner. */
+.site-footer .origins { anchor-name: --origins; padding: 3px 8px; border-radius: 8px; font-size: inherit; }
+.origins-list { position: fixed; inset: auto auto 56px 50%; translate: -50% 0; min-width: 250px; margin: 0; padding: 6px; border: 0; border-radius: 14px; background: #fff; box-shadow: var(--lift-3); list-style: none; font-size: 0.87rem; opacity: 0; transform: translateY(4px) scale(0.98); transform-origin: bottom; transition: opacity 140ms ease, transform 180ms var(--ease-out), overlay 180ms allow-discrete, display 180ms allow-discrete; }
+@supports (bottom: anchor(top)) { .origins-list { position-anchor: --origins; bottom: calc(anchor(top) + 6px); left: anchor(center); } }
+.origins-list:popover-open { opacity: 1; transform: none; }
+@starting-style { .origins-list:popover-open { opacity: 0; transform: translateY(4px) scale(0.98); } }
+.origins-list a { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding: 7px 10px; border-radius: 9px; color: var(--ink); font-weight: 500; text-decoration: none; }
+.origins-list a span { color: var(--ink-3); font: 0.78rem var(--mono); }
+@media (hover: hover) and (pointer: fine) { .origins-list a:hover { background: rgb(17 17 19 / 5%); } }
 
 /* ---- The consent screen: the question, the button, and the problem as a drawing. */
 .gate { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100dvh - 70px); padding: 8px 0 32px; text-align: center; }
 .gate h1 { margin: 0; font-size: clamp(2.3rem, min(5.2vw, 8.4vh), 4.5rem); font-weight: 700; line-height: 1.04; letter-spacing: -0.04em; }
 .gate h1 span { display: block; color: var(--ink-3); }
-.gate .lead { max-width: 58ch; margin: clamp(12px, 2.2vh, 22px) 0 clamp(16px, 2.8vh, 28px); color: var(--ink-2); font-size: 1.12rem; text-wrap: balance; }
+.gate .lead { margin: clamp(12px, 2.2vh, 22px) 0 clamp(16px, 2.8vh, 28px); color: var(--ink-2); font-size: 1.2rem; text-wrap: balance; }
 .gate .promise { margin: 14px 0 clamp(18px, 4.6vh, 52px); color: var(--ink-3); font-size: 0.86rem; }
 
 /* The drawing's own size is 880 x 300. Offices go clockwise in the order the documents
@@ -73,7 +82,6 @@ body:has(#assistant-status[data-state="ready"]) .status-dot { background: #3ddc9
 .sources li:nth-child(3) { left: 618px; top: 206px; }
 .sources li > div { min-width: 0; }
 .sources a { display: block; color: var(--ink); font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; text-decoration: none; }
-.sources .address { display: block; color: var(--ink-3); font: 0.74rem/1.5 var(--mono); }
 .source-status { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 0.78rem; line-height: 1.4; }
 .source-status::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink-4); }
 .source-status[data-state="read"] { color: var(--go); }
@@ -202,18 +210,23 @@ body:has(#assistant-status[data-state="ready"]) .status-dot { background: #3ddc9
 .step-state { padding: 1px 8px; border-radius: 99px; background: var(--go-soft); color: var(--go); font-size: 0.75rem; font-weight: 700; }
 .step h3 { margin: 3px 0 2px; font-size: 1.1rem; font-weight: 700; }
 .step-partner { display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-weight: 500; }
-.step-label { margin-top: 10px !important; color: var(--ink-3); font-size: 0.78rem; font-weight: 500; }
-.step ul { margin: 0; padding: 0; list-style: none; }
-.step li, .step .issues { font-weight: 500; }
+.step-label { margin-top: 7px !important; color: var(--ink-3); font-size: 0.78rem; font-weight: 500; }
+/* What you bring, then what it unlocks, at the same height on every card. */
+.exchange { display: grid; gap: 8px; margin: 12px 0; }
+.step > .exchange:last-child { margin-bottom: 0; }
+.step :is(.brings, .result) { display: flex; gap: 8px; }
+.step .brings { color: var(--ink-3); }
+.brings .earned { color: var(--go); font-weight: 500; }
+.step .result { padding: 7px 11px 7px 9px; border-radius: 10px; background: var(--go-soft); color: var(--go); font-weight: 700; }
+.step.done .result { margin-top: 14px; background: #fff; box-shadow: inset 0 0 0 1px rgb(11 122 83 / 14%); }
+.step svg { flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.result svg { stroke-width: 1.8; }
 .step .note { display: block; font-size: 0.79rem; font-weight: 400; line-height: 1.38; }
-.step .tag { padding: 0 6px; border: 0; border-radius: 5px; background: var(--go-soft); color: var(--go); font-size: 0.72rem; font-weight: 700; }
 .step .reference { margin-top: auto; padding-top: 8px; }
 .step.next { box-shadow: 0 0 0 1.5px var(--go), 0 1px 2px rgb(17 17 19 / 4%), 0 12px 28px -12px rgb(11 122 83 / 38%); }
 .step.next .step-number, .step.done .step-number { color: var(--go); }
 .step.done { background: linear-gradient(var(--go-soft), #fff 80%); }
-/* Pushed to the bottom, so it lines up across cards of different lengths. */
-.step-get { margin-top: auto; }
-.step .confirm { margin-top: 12px; padding: 10px 8px; background: var(--go); box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 1px 2px rgb(11 122 83 / 40%); }
+.step .confirm { margin-top: auto; padding: 10px 8px; background: var(--go); box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 1px 2px rgb(11 122 83 / 40%); }
 .step .confirm + .note { margin-top: 7px; text-align: center; }
 .step.linked { transform: translateY(-2px); box-shadow: 0 0 0 1.5px rgb(17 17 19 / 45%), 0 14px 28px -12px rgb(17 17 19 / 22%); }
 .step:is(.next, .done).linked { box-shadow: 0 0 0 2px var(--go), 0 16px 32px -12px rgb(11 122 83 / 44%); }
@@ -261,26 +274,69 @@ summary { cursor: pointer; font-weight: 500; }
 @media (hover: hover) and (pointer: fine) { .icon-button:not(:disabled):hover { background: rgb(17 17 19 / 10%); color: var(--ink); } }
 .assistant { margin: 0; }
 .assistant h2 { margin: 3px 48px 6px 0; font-size: 1.25rem; }
-.assistant > p { margin: 0 0 8px; color: var(--ink-2); font-size: 0.9rem; line-height: 1.42; }
-.assistant > .assistant-note { color: var(--ink-3); font-size: 0.8rem; }
+.assistant > p { margin: 0 0 12px; color: var(--ink-2); font-size: 0.92rem; line-height: 1.45; text-wrap: pretty; }
 #assistant-status { font-weight: 500; color: var(--ink); }
+/* Without a key, the setup row below says this better. Screen readers still hear it. */
+#assistant-status[data-state="needs-key"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* With a key, the greeting in the chat takes over from the introduction. */
+.assistant:has(#assistant-status[data-state="ready"]) .assistant-intro { display: none; }
+.assistant:not(:has(#assistant-status:is([data-state="needs-key"], [data-state="ready"]))) :is(.prompts, .fold) { display: none; }
+.prompts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.prompts button { padding: 7px 13px; border-radius: 99px; background: rgb(17 17 19 / 5%); color: var(--ink); font-size: 0.87rem; text-align: left; }
+@media (hover: hover) and (pointer: fine) { .prompts button:not(:disabled):hover { background: rgb(17 17 19 / 9%); } }
+.assistant:has(.ns-msg.user) .prompts { display: none; }
+
 #agent-app { --ns-fg: var(--ink); --ns-border: rgb(17 17 19 / 12%); --ns-msgbg: #f4f4f2; --ns-muted: var(--ink-3); --ns-panelbg: #fafaf9; --ns-radius: 14px; }
-.drawer .ns-header { border-bottom: 0; padding: 4px 0 0; }
+.drawer #agent-app { display: flex; flex-direction: column; gap: 10px; }
+.drawer .ns-header { border-bottom: 0; padding: 0 0 10px; }
 .drawer .ns-title { display: none; }
 .drawer .ns-llmbadge { margin: 0 auto 0 0; font-weight: 500; }
 .drawer .ns-devtoggle:hover { background: transparent; }
-/* One column: chat, then the key settings, then the agents. */
-.drawer #agent-app { display: flex; flex-direction: column; gap: 12px; }
-.drawer .assistant-panels { display: contents; }
-.drawer [data-ns-slot="settings"] { order: 1; }
-.drawer [data-ns-slot="agents"] { order: 2; }
 .drawer .ns-msgs { scrollbar-width: thin; scrollbar-color: rgb(17 17 19 / 20%) transparent; }
 .drawer :is(input, select, .ns-anode) { font-family: inherit; }
-.drawer #agent-app.ns-composed-app [data-ns-slot="chat"] { height: max(320px, calc(100dvh - 440px)); }
+.drawer #agent-app.ns-composed-app [data-ns-slot="chat"] { height: max(320px, calc(100dvh - 330px)); }
 .drawer #agent-app.ns-composed-app [data-ns-slot="chat"] > .ns-chat { min-height: 0; border-radius: 14px; }
-.drawer .ns-settings { margin: 1px; border: 0; border-radius: 14px; background: #fafaf9; box-shadow: var(--lift-1); }
-.drawer .ns-settings summary { padding: 10px 14px; }
-.drawer .ns-settings-body { padding: 4px 14px 14px; }
+/* Before there is a key or a conversation, the chat is only its message box. */
+.assistant:has(#assistant-status[data-state="needs-key"]) #agent-app.ns-composed-app [data-ns-slot="chat"] { height: auto; max-height: 420px; }
+.assistant:has(#assistant-status[data-state="needs-key"]) .ns-msgs:not(:has(.ns-msg ~ .ns-msg)) { display: none; }
+.assistant:has(#assistant-status[data-state="needs-key"]) :is(#ns-newchat, .ns-action-status) { display: none; }
+.assistant:has(#assistant-status[data-state="needs-key"]) .ns-inputbar { border-top: 0; }
+
+/* The parts of the drawer that open: a row with a title, a short note and an arrow. */
+.fold { border: 0; border-radius: 14px; background: #fafaf9; box-shadow: var(--lift-1); font-size: 0.87rem; }
+.drawer .fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; border-radius: 14px; color: var(--ink); list-style: none; transition: background-color 140ms ease; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary strong { display: block; font-size: 0.92rem; font-weight: 700; }
+.fold > summary small { display: block; color: var(--ink-3); font-size: 0.8rem; font-weight: 400; }
+.fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin-right: 3px; border: solid var(--ink-3); border-width: 0 1.7px 1.7px 0; transform: translateY(-2px) rotate(45deg); transition: transform 220ms var(--ease-out); }
+.fold[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+@media (hover: hover) and (pointer: fine) { .fold > summary:hover { background: rgb(17 17 19 / 3%); } }
+.fold > [data-ns-slot] { padding: 2px 14px 14px; }
+/* 260ms is FOLD_TIME in js/assistant-drawer.js. Where a browser cannot do this, it just opens. */
+.drawer details { interpolate-size: allow-keywords; }
+.drawer details::details-content { height: 0; opacity: 0; overflow: clip; transition: height 260ms var(--ease-out), opacity 200ms ease, content-visibility 260ms allow-discrete; }
+/* Visible at once when opening, or the runtime could not move the focus into it. */
+.drawer details[open]::details-content { height: auto; opacity: 1; transition: height 260ms var(--ease-out), opacity 200ms ease; }
+#behind .ns-agents { padding: 0; border: 0; background: none; }
+
+/* The settings. js/assistant-setup.js puts the runtime's own fields in this order. */
+.drawer .ns-settings-body { gap: 10px; padding: 0; }
+.drawer .ns-settings-body label { gap: 4px; margin: 0; color: var(--ink-2); font-size: 0.82rem; font-weight: 500; }
+.drawer .fold .ns-settings-body :is(input, select) { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid rgb(17 17 19 / 18%); border-radius: 10px; background: #fff; color: var(--ink); font-size: 0.9rem; }
+.drawer .ns-settings-body button { padding: 9px 14px; border-radius: 10px; font-weight: 500; }
+.drawer .ns-settings-body button.ghost { background: #fff; color: var(--ink); }
+.drawer .ns-settings-body p.ns-hint { margin: -4px 0 0; }
+.drawer .ns-hint { font-size: 0.8rem; line-height: 1.42; }
+.drawer .ns-hint:empty { display: none; }
+.drawer .ns-start-actions #ns-apply { width: 100%; font-size: 0.92rem; }
+.drawer :is(.ns-or, .ns-in-use, .ns-key-help > strong) { display: none; }
+.drawer :is(.key-help, .ns-settings-advanced) { margin: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.drawer :is(.key-help, .ns-settings-advanced) > summary { padding: 0; color: var(--ink-2); font-size: 0.85rem; font-weight: 500; }
+.key-help-body, .drawer .ns-settings-advanced-body { display: flex; flex-direction: column; gap: 10px; padding: 10px 1px 2px; font-size: 0.82rem; }
+.drawer .ns-key-help { padding: 0; border: 0; background: none; }
+.drawer .ns-key-providers a { border-color: var(--ns-border); border-radius: 10px; color: var(--ink); }
+.connect { display: flex; flex-wrap: wrap; gap: 6px; }
+.key-help-body p.ns-hint { margin: 0; }
 
 /* ---- validator.html */
 .tool-head { padding: 22px 0 6px; }
@@ -315,7 +371,7 @@ summary { cursor: pointer; font-weight: 500; }
   .graph { margin-top: -5px; }
   .legend { top: 16px; }
   .step { padding: 11px 14px; }
-  .step-label { margin-top: 7px !important; }
+  .exchange { gap: 6px; margin-block: 8px; }
   .privacy { padding-top: 10px; }
 }
 @media (max-height: 800px) and (min-width: 901px) {

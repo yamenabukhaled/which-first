@@ -161,6 +161,42 @@ async function checkPointer(tab) {
   assert.deepEqual(await marked("#graph .node[data-linked]", "id"), ["harbour_lettings/sign_lease"]);
 }
 
+/** The loop is shown only when a loop was on screen. One line turns straight into another. */
+async function checkMoves(tab) {
+  await tab.run(`(() => {
+    const graph = document.querySelector("#graph");
+    window.phases = [];
+    window.lowest = 0; // How far down an office got. On a line they all stay at one height.
+    new MutationObserver(() => window.phases.push(graph.dataset.phase)).observe(graph, { attributes: true, attributeFilter: ["data-phase"] });
+    const watch = () => {
+      for (const node of graph.querySelectorAll(".node")) window.lowest = Math.max(window.lowest, node.parentNode.transform.baseVal.consolidate()?.matrix.f || 0);
+      requestAnimationFrame(watch);
+    };
+    watch();
+  })()`);
+  const settled = () => tab.until(`document.querySelector("#graph").dataset.phase === "path" && !document.querySelector("#graph .edge.broken")`);
+  const go = async (find, wait = 900) => {
+    await tab.run("window.phases = []; window.lowest = 0");
+    await tab.click(find);
+    await sleep(wait);
+    return tab.run("({ phases: [...new Set(window.phases)], lowest: window.lowest })");
+  };
+  await go(button("Staying at a friend's"), 2200);
+  await settled();
+  for (const find of [button("Have a job offer"), button("Have a guarantor"), button("Staying at a friend's"), `document.querySelector("#doc-guarantor_letter")`]) {
+    const { phases, lowest } = await go(find);
+    assert.deepEqual(phases, ["path"], `${find} went back to the loop.`);
+    assert.ok(lowest < 90, `${find} moved an office off the line.`);
+  }
+  // A second click in the middle of a move also goes straight on.
+  await go(button("Have a job offer"), 200);
+  assert.deepEqual((await go(button("Have a guarantor"))).phases, ["path"]);
+  const back = await go(button("Just arrived"));
+  assert.deepEqual(back.phases, ["loop"]);
+  assert.ok(back.lowest > 150, "The line did not fold back into the loop.");
+  assert.deepEqual((await go(button("Have a job offer"), 2200)).phases, ["loop", "snap", "path"]);
+}
+
 const modelRequests = [];
 const model = http.createServer((request, response) => {
   const headers = { "Access-Control-Allow-Origin": HUB, "Access-Control-Allow-Headers": "authorization, content-type", "Access-Control-Allow-Private-Network": "true" };
@@ -214,10 +250,22 @@ try {
   const wide = await hub.run(`document.querySelector("main").offsetWidth`);
   await openDrawer(hub);
   assert.equal(await hub.run(`document.querySelector("main").offsetWidth`), wide, "The open drawer squeezes the page.");
+  // Everything about keys is closed until the visitor asks for it, or for an answer.
+  const shown = (selector) => hub.run(`document.querySelector(${JSON.stringify(selector)}).checkVisibility({ contentVisibilityAuto: true })`);
+  assert.equal(await shown("#ns-key"), false, "The settings are open at the start.");
+  await hub.click(`document.querySelector("#prompts button")`);
+  await hub.until(`document.activeElement.id === "ns-key"`, "an example question to lead to the key field");
+  assert.equal(await hub.run(`document.querySelector("#ns-input").value`), "What should I do first?");
+  for (const id of ["#provider", "#ns-key", "#ns-apply"]) assert.equal(await shown(id), true, `${id} is not in view.`);
+  for (const id of ["#ns-router", "#ns-model", "#ns-delete-profile", "[data-ns-provider]", "#ns-connect-openrouter"]) assert.equal(await shown(id), false, `${id} should wait in a closed part.`);
+  await hub.run(`(() => { const s = document.querySelector("#provider"); s.value = "Groq"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  assert.equal(await hub.run(`document.querySelector("#ns-router").value`), "https://api.groq.com/openai/v1");
+  assert.equal((await targets(port)).length, 1, "Choosing a provider opened a tab.");
   await closeDrawer(hub);
   assert.equal(await hub.run("document.activeElement.id"), "assistant-open");
   assert.equal(toPartners().length, 0, "A partner was contacted before the visitor agreed.");
   console.log("ok  the assistant's drawer starts closed, opens over the page, and Escape closes it");
+  console.log("ok  an example question opens the key field, and the rest of the setup stays closed");
 
   // ---- Part 1: no AI
   await hub.click(`document.querySelector("#load")`);
@@ -244,8 +292,11 @@ try {
     assert.equal(new Set(labels).size, nodes, "Two offices in the picture look the same.");
     if (nodes === 4) await checkPointer(hub);
   }
-  await hub.click(`document.querySelector("#doc-photo_id")`); // Untick it again.
   console.log("ok  four presets: one loop, and three breaks at three offices");
+  await checkMoves(hub);
+  console.log("ok  one unlocked plan turns straight into another; only a real loop plays the break");
+  await hub.click(button("Just arrived"));
+  await hub.click(`document.querySelector("#doc-photo_id")`); // Untick it again.
 
   await hub.click(`document.querySelector("#doc-photo_id")`);
   await hub.click(`document.querySelector("#doc-temporary_stay_letter")`);
