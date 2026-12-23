@@ -83,6 +83,19 @@ class Tab {
   }
 }
 
+// The assistant is in the page from the start, in a drawer that starts closed.
+const DRAWER_CLOSED = `(() => { const d = document.querySelector("#assistant-drawer"); return d.inert && getComputedStyle(d).visibility === "hidden" && !!d.querySelector("#ns-input") && document.querySelector("#assistant-open").getAttribute("aria-expanded") === "false"; })()`;
+const DRAWER_OPEN = `(() => { const d = document.querySelector("#assistant-drawer"); return !d.inert && d.checkVisibility({ visibilityProperty: true }) && !d.getAnimations().length && Math.round(d.getBoundingClientRect().right) <= innerWidth; })()`;
+const press = async (tab, key) => { for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key }); };
+async function openDrawer(tab) {
+  await tab.click(`document.querySelector("#assistant-open")`);
+  await tab.until(DRAWER_OPEN, "the assistant's drawer to open");
+}
+async function closeDrawer(tab) {
+  await press(tab, "Escape");
+  await tab.until(DRAWER_CLOSED, "the assistant's drawer to close");
+}
+
 const button = (text, scope = "document") => `[...${scope}.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(text)})`;
 
 async function targets(port) {
@@ -123,6 +136,29 @@ function scriptedReply({ messages, tools = [] }) {
   if (results.length === 1) return call("exception_desk", { request: "Palm Bank: confirm open_account with photo_id, temporary_stay_letter." });
   if (results.length === 2) return call("website_update_checklist", { add: ["bank_account_confirmation", "iban_letter"] });
   return { text: `All finished. ${/PB-[A-Z2-9]{6}/.exec(results[1].content)?.[0]}` };
+}
+
+/** Pointing at an office marks its step card, and the other way around. A dragged office springs back. */
+async function checkPointer(tab) {
+  await tab.until(`document.querySelector("#graph").dataset.phase === "path"`);
+  await sleep(700); // The line has arrived.
+  const middle = (find) => tab.run(`(() => { const r = ${find}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const mouse = (type, point, more = {}) => tab.send("Input.dispatchMouseEvent", { type, ...point, ...more });
+  await tab.run(`document.querySelector("#stage").scrollIntoView({ block: "start" })`);
+  await tab.run("scrollBy(0, -80)");
+  const box = `document.querySelector('#graph [data-id="brightgrid/start_service"] .box')`;
+  const marked = (find, name) => tab.run(`[...document.querySelectorAll("${find}")].map((item) => item.dataset.${name})`);
+  const home = await middle(box);
+  await mouse("mouseMoved", home);
+  assert.deepEqual(await marked("#steps .linked", "step"), ["brightgrid/start_service"]);
+  await mouse("mousePressed", home, { button: "left", clickCount: 1 });
+  await mouse("mouseMoved", { x: home.x + 60, y: home.y + 30 }, { button: "left", buttons: 1 });
+  assert.ok((await middle(box)).x > home.x + 20, "The office does not follow the mouse.");
+  await mouse("mouseReleased", { x: home.x + 60, y: home.y + 30 }, { button: "left", clickCount: 1 });
+  await sleep(1200);
+  assert.ok(Math.abs((await middle(box)).x - home.x) < 2, "The office did not spring back.");
+  await mouse("mouseMoved", await middle(`document.querySelector('[data-step="harbour_lettings/sign_lease"]')`));
+  assert.deepEqual(await marked("#graph .node[data-linked]", "id"), ["harbour_lettings/sign_lease"]);
 }
 
 const modelRequests = [];
@@ -174,7 +210,14 @@ try {
   await hub.send("Page.reload");
   await hub.until(`document.querySelector("#assistant-status").textContent.includes("needs your AI provider key")`);
   const toPartners = () => hub.requests.filter((request) => Object.values(origins).slice(1).some((origin) => request.url.startsWith(`${origin}/`)));
+  assert.equal(await hub.run(DRAWER_CLOSED), true, "The assistant's drawer is not closed at the start.");
+  const wide = await hub.run(`document.querySelector("main").offsetWidth`);
+  await openDrawer(hub);
+  assert.equal(await hub.run(`document.querySelector("main").offsetWidth`), wide, "The open drawer squeezes the page.");
+  await closeDrawer(hub);
+  assert.equal(await hub.run("document.activeElement.id"), "assistant-open");
   assert.equal(toPartners().length, 0, "A partner was contacted before the visitor agreed.");
+  console.log("ok  the assistant's drawer starts closed, opens over the page, and Escape closes it");
 
   // ---- Part 1: no AI
   await hub.click(`document.querySelector("#load")`);
@@ -195,6 +238,11 @@ try {
       && !document.querySelector("#graph .edge.broken")`, `the picture of "${preset}"`);
     assert.ok((await hub.run(`document.querySelector("#graph svg").getAttribute("aria-label")`)).includes(firstNode));
     assert.equal(await hub.run("document.documentElement.scrollWidth > document.documentElement.clientWidth"), false, "The page scrolls sideways.");
+    assert.equal(await hub.run(`document.querySelector('#presets [aria-pressed="true"]').textContent`), preset);
+    // One office can appear twice, so the words under it must tell the two apart.
+    const labels = await hub.run(`[...document.querySelectorAll("#graph .caption")].map((c) => c.textContent)`);
+    assert.equal(new Set(labels).size, nodes, "Two offices in the picture look the same.");
+    if (nodes === 4) await checkPointer(hub);
   }
   await hub.click(`document.querySelector("#doc-photo_id")`); // Untick it again.
   console.log("ok  four presets: one loop, and three breaks at three offices");
@@ -225,6 +273,7 @@ try {
   await hub.until(`document.querySelector("#workspace").hidden && document.querySelector("#assistant-status").textContent.includes("needs your AI provider key")`);
   await hub.click(`document.querySelector("#load")`);
   await hub.until(`!document.querySelector("#workspace").hidden`);
+  await openDrawer(hub);
   await hub.run(`(() => {
     const type = (id, value) => { const e = document.querySelector(id); e.value = value; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); };
     type("#ns-router", ${JSON.stringify(router)}); type("#ns-model", "scripted"); type("#ns-key", ${JSON.stringify(FAKE_KEY)});
@@ -232,10 +281,13 @@ try {
   })()`);
   await sleep(500);
   await hub.until(`document.querySelector("#assistant-status").textContent.includes("connected")`, "the assistant to accept the stand-in key");
+  await hub.until(DRAWER_OPEN, "the drawer to be open again after saving the key");
+  await closeDrawer(hub);
   if (await hub.run(`document.querySelector("#workspace").hidden`)) {
     await hub.click(`document.querySelector("#load")`);
     await hub.until(`!document.querySelector("#workspace").hidden`);
   }
+  await openDrawer(hub);
   const before = toPartners().length;
   await hub.run(`document.querySelector("#ns-input").value = "Please open the bank account for me."`);
   await hub.click(`document.querySelector("#ns-send")`);
@@ -259,6 +311,10 @@ try {
   const contacted = toPartners().length;
   await hub.send("Page.navigate", { url: `${HUB}/validator.html` });
   await hub.until(`!!document.querySelector("#starter")?.textContent`, "the validator's script"); // Its last line fills this.
+  await hub.until(`!!document.querySelector("#ns-input")`, "the assistant on the validator page");
+  assert.equal(await hub.run(DRAWER_CLOSED), true, "The drawer is not closed on the validator page.");
+  await openDrawer(hub);
+  await closeDrawer(hub);
   await hub.click(button("Load the 3-partner example"));
   await hub.until(`document.querySelector("#result-title").textContent === "Circular loop detected" && document.querySelectorAll("#graph .node").length === 3`);
   await hub.run(`(() => { const s = document.querySelector("#source"); s.value = '{"requires_version": 2}'; s.dispatchEvent(new Event("input")); })()`);

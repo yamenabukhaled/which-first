@@ -46,6 +46,7 @@ export class AssistantMount {
       status.textContent = needsKey
         ? "Assistant needs your AI provider key. Add it in AI model settings below."
         : "Assistant connected to this page.";
+      status.dataset.state = needsKey ? "needs-key" : "ready";
       if (!needsKey) {
         AssistantMount.greet();
       }
@@ -53,6 +54,7 @@ export class AssistantMount {
     } catch (error) {
       // The page must keep working without the assistant.
       status.textContent = "The assistant could not load. You can still use the page directly.";
+      status.dataset.state = "failed";
       console.error("Assistant startup failed", error);
       return null;
     }

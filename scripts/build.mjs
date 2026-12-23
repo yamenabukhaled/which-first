@@ -74,8 +74,9 @@ async function buildSite(name) {
     masthead: site.kind === "partner" ? (await read(path.join(out, "masthead.html"))).trim() : "",
     assistantSection: (await read(at("packages", "site-kit", "assistant-section.html"))).trim(),
   };
-  const index = path.join(out, "index.html");
-  await writeFile(index, fill(await read(index), words));
+  for (const page of site.kind === "hub" ? ["index.html", "validator.html"] : ["index.html"]) {
+    await writeFile(path.join(out, page), fill(await read(path.join(out, page)), words));
+  }
   const hocon = path.join(out, `${site.network}.hocon`);
   await writeFile(hocon, fill(await read(path.join(out, "network.hocon")), words));
   await writeFile(path.join(out, "styles.css"), await styles(site, out));
@@ -204,12 +205,18 @@ function headers(site, partners) {
   const frames = partners.map((partner) => partner.origin).join(" ") || "'none'";
   // connect-src stays wide because the visitor may choose any model provider, or a model
   // server on their own computer. Scripts may come only from this site.
+  // The hub's fonts come from two font services. fontshare.com answers with addresses that
+  // have no scheme, so its entry has none either.
+  const hub = site.kind === "hub";
+  const fontStyles = hub ? " https://api.fontshare.com https://fonts.googleapis.com" : "";
+  const fontFiles = hub ? " cdn.fontshare.com https://fonts.gstatic.com" : "";
   const page = [
-    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:",
+    "default-src 'self'", "script-src 'self'", `style-src 'self' 'unsafe-inline'${fontStyles}`,
+    `font-src 'self'${fontFiles}`, "img-src 'self' data:",
     "connect-src 'self' https: http://localhost:* http://127.0.0.1:*", `frame-src ${frames}`,
     "worker-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'",
   ].join("; ");
-  const pages = ["/", "/index.html", "/bridge/*", ...(site.kind === "hub" ? ["/validator", "/validator.html"] : [])];
+  const pages = ["/", "/index.html", "/bridge/*", ...(hub ? ["/validator", "/validator.html"] : [])];
   const rule = (url, name, value) => `${url}\n  ${name}: ${value}\n`;
   return [
     ...open.map((file) => rule(`/${file}`, "Access-Control-Allow-Origin", "*")),

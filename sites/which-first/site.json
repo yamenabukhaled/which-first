@@ -3,7 +3,7 @@
   "brand": "Which First?",
   "network": "which_first",
   "frontAgent": "which_first_guide",
-  "primary": "#5b3aa6",
+  "primary": "#111113",
   "description": "Ask which paperwork to do first, why you are stuck, and what each office accepts instead.",
   "sampleQueries": [
     "What should I do first?",

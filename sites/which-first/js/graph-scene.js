@@ -4,7 +4,7 @@
 // An arrow points the way a document travels: from the office that issues it to the
 // office that asks for it. That is the reverse of the engine's edges ("A needs B").
 
-const shortName = (name) => name.replace(/\s*\(.*\)$/, ""); // "Utility bill (proof…)" -> "Utility bill"
+export const shortName = (name) => name.replace(/\s*\(.*\)$/, ""); // "Utility bill (proof…)" -> "Utility bill"
 export const edgeKey = (edge) => `${edge.from}>${edge.to}:${edge.document}`;
 
 /**

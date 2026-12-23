@@ -2,11 +2,13 @@
 //
 // How it works: a "pose" says where everything is (each node's x, y and width; each
 // arrow's bend and gap). An animation is a list of poses, and draw() is called for every
-// in-between pose. Colors and pulsing are CSS classes in theme.css.
+// in-between pose. Colors and pulsing are CSS classes in theme.css. An office can also be
+// dragged: its offset is added to the pose, and a spring brings it back.
 import { edgeKey } from "./graph-scene.js";
 
 const SVG = "http://www.w3.org/2000/svg";
-const NODE_HEIGHT = 56;
+const NODE_HEIGHT = 60;
+const REACH = 130; // How far an office can be dragged from its place, in pixels.
 export const COLUMN_GAP = 12; // The step cards' gap in theme.css, so each node sits above its card.
 
 function make(tag, attributes = {}, parent = null, text = "") {
@@ -27,50 +29,52 @@ const cut = (text, length) => (text.length > length ? `${text.slice(0, Math.max(
 function ringPose({ nodes, edges }, width) {
   const count = nodes.length;
   const bend = count === 1 ? 0 : width < 700 ? 52 : 34; // On a narrow graph, labels go below the nodes.
-  const height = (count > 5 ? 390 : 252) + bend;
-  const w = Math.max(56, Math.min(224, width * (count > 5 ? 0.24 : 0.33)));
+  const height = (count > 5 ? 390 : window.innerHeight < 800 ? 236 : 300) + bend;
+  const w = Math.max(56, Math.min(236, width * (count > 5 ? 0.24 : 0.33)));
   const start = count === 2 ? Math.PI : -Math.PI / 2; // Two nodes sit side by side.
   const points = nodes.map((_, i) => ({ x: Math.cos(start + (2 * Math.PI * i) / count), y: Math.sin(start + (2 * Math.PI * i) / count) }));
-  const spread = Math.min(310, width / 2 - w / 2 - 6);
+  const spread = Math.min(360, width / 2 - w / 2 - 14);
   const widest = Math.max(...points.map((point) => Math.abs(point.x))) || 1;
   const [low, high] = [Math.min(...points.map((point) => point.y)), Math.max(...points.map((point) => point.y))];
-  const [top, bottom] = [40, height - 24 - bend];
+  const [top, bottom] = [44, height - 24 - bend];
   return {
     height,
     nodes: new Map(nodes.map((node, i) => [node.id, {
       x: width / 2 + (points[i].x / widest) * spread,
       y: high - low < 0.01 ? height * 0.6 : mix(top, bottom, (points[i].y - low) / (high - low)),
-      w, r: 14, text: 1, opacity: 1,
+      w, r: 16, text: 1, below: 0, opacity: 1,
     }])),
     edges: new Map(edges.map((edge) => [edgeKey(edge), { bend, lift: 0, gap: 0, opacity: 1 }])),
   };
 }
 
-/** Small round nodes in a straight line, one above each step card. */
+/** Emblems in a straight line, one above each step card, with their names below. */
 function linePose({ nodes, edges }, width) {
   const column = (width + COLUMN_GAP) / nodes.length;
   const place = new Map(nodes.map((node, i) => [node.id, i]));
+  // An arrow that skips an office goes over it, so it needs room above.
+  const y = edges.some((edge) => place.get(edge.to) - place.get(edge.from) !== 1) ? 78 : 50;
   return {
-    height: 92,
-    nodes: new Map(nodes.map((node, i) => [node.id, { x: column * (i + 0.5) - COLUMN_GAP / 2, y: 58, w: 56, r: 28, text: 0, opacity: 1 }])),
+    height: y + 84,
+    nodes: new Map(nodes.map((node, i) => [node.id, { x: column * (i + 0.5) - COLUMN_GAP / 2, y, w: 60, r: 16, text: 0, below: 1, opacity: 1 }])),
     edges: new Map(edges.map((edge) => {
       const neighbors = place.get(edge.to) - place.get(edge.from) === 1;
-      return [edgeKey(edge), { bend: neighbors ? 0 : 34, lift: neighbors ? -20 : 0, gap: 0, opacity: 1 }];
+      return [edgeKey(edge), { bend: neighbors ? 0 : 56, lift: neighbors ? -20 : 0, gap: 0, opacity: 1 }];
     })),
   };
 }
 
-/** Named nodes side by side, with no arrows: everything done, or something missing. */
+/** Named nodes side by side, with no arrows: something is missing. */
 function rowPose({ nodes }, width) {
   const column = width / Math.max(1, nodes.length);
   return {
-    height: 92,
-    nodes: new Map(nodes.map((node, i) => [node.id, { x: column * (i + 0.5), y: 46, w: Math.max(56, Math.min(224, column - 12)), r: 14, text: 1, opacity: 1 }])),
+    height: 108,
+    nodes: new Map(nodes.map((node, i) => [node.id, { x: column * (i + 0.5), y: 50, w: Math.max(56, Math.min(236, column - 12)), r: 16, text: 1, below: 0, opacity: 1 }])),
     edges: new Map(),
   };
 }
 
-const POSES = { loop: ringPose, path: linePose, done: rowPose, stuck: rowPose };
+const POSES = { loop: ringPose, path: linePose, done: linePose, stuck: rowPose };
 
 /** The pose between two poses. Things in only one of them fade in or out in place. */
 function between(a, b, t) {
@@ -149,6 +153,14 @@ export class GraphView {
     this.scene = null;
     this.pose = null;
     this.frame = 0;
+    this.offsets = new Map(); // How far each dragged office is from its place.
+    this.springFrame = 0;
+    this.onHover = () => {}; // Called with a node id, or null.
+    this.svg.addEventListener("pointerover", (event) => {
+      if (!this.dragging) this.onHover(event.target.closest(".node")?.dataset.id || null);
+    });
+    this.svg.addEventListener("pointerleave", () => { if (!this.dragging) this.onHover(null); });
+    this.svg.addEventListener("pointerdown", (event) => this.grab(event));
     new ResizeObserver(() => {
       if (this.scene && this.box.clientWidth && this.box.clientWidth !== this.width) this.finish();
     }).observe(box);
@@ -180,8 +192,8 @@ export class GraphView {
       for (const key of scene.broken) snapped.edges.set(key, { ...ring.edges.get(key), gap: 1 });
       const alreadyThere = before?.mode === "loop";
       parts.unshift(
-        { picture: scene.loop, tone: "loop", pose: ring, time: alreadyThere ? 150 : 800 },
-        { picture: scene.loop, tone: "snap", pose: snapped, time: 650, broken: scene.broken },
+        { picture: scene.loop, tone: "loop", pose: ring, time: alreadyThere ? 120 : 750 },
+        { picture: scene.loop, tone: "snap", pose: snapped, time: 560, broken: scene.broken },
       );
       last.broken = scene.broken;
     }
@@ -221,6 +233,7 @@ export class GraphView {
 
   /** Create missing parts and set each part's text and CSS classes for this stage. */
   dress({ picture, tone, broken = [] }) {
+    this.box.dataset.phase = tone;
     for (const node of picture.nodes) {
       if (!this.nodes.has(node.id)) this.nodes.set(node.id, this.makeNode(node));
       const parts = this.nodes.get(node.id);
@@ -228,6 +241,10 @@ export class GraphView {
       parts.info = node;
       parts.badge.textContent = node.badge;
       parts.badgeGroup.style.display = node.badge ? "" : "none";
+      parts.name.textContent = node.title;
+      parts.action.textContent = node.subtitle;
+      // The same words in the same font as inside the box, so draw() knows how much fits there.
+      parts.letterWidths = [parts.name, parts.action].map((text) => (text.getComputedTextLength() / text.textContent.length) || 7);
     }
     for (const edge of picture.edges) {
       const key = edgeKey(edge);
@@ -237,6 +254,7 @@ export class GraphView {
       const state = broken.includes(key) ? "broken" : tone === "loop" ? "waiting" : "flowing";
       parts.group.setAttribute("class", `edge ${state}`);
       parts.label.setAttribute("class", `edge-label ${state}`);
+      GraphView.fitLabel(parts); // Again each time, because the web font may have arrived.
     }
   }
 
@@ -244,12 +262,13 @@ export class GraphView {
   sweep() {
     const nodeIds = new Set(this.scene.nodes.map((node) => node.id));
     const keys = new Set(this.scene.edges.map(edgeKey));
-    for (const [id, parts] of this.nodes) if (!nodeIds.has(id)) { parts.group.remove(); this.nodes.delete(id); }
+    for (const [id, parts] of this.nodes) if (!nodeIds.has(id)) { parts.place.remove(); this.nodes.delete(id); this.offsets.delete(id); }
     for (const [key, parts] of this.edges) if (!keys.has(key)) { parts.group.remove(); parts.label.remove(); this.edges.delete(key); }
   }
 
   makeNode(node) {
-    const group = make("g", {}, this.nodeLayer);
+    const place = make("g", {}, this.nodeLayer); // Moved by draw(). The group in it is styled by CSS.
+    const group = make("g", { "data-id": node.id }, place);
     const halo = make("rect", { class: "halo", height: NODE_HEIGHT + 12, y: -NODE_HEIGHT / 2 - 6 }, group);
     const box = make("rect", { class: "box", height: NODE_HEIGHT, y: -NODE_HEIGHT / 2 }, group);
     let logo;
@@ -264,7 +283,10 @@ export class GraphView {
     const badgeGroup = make("g", { class: "badge" }, group);
     make("circle", { r: 11 }, badgeGroup);
     const badge = make("text", { y: 4.5, "text-anchor": "middle" }, badgeGroup);
-    return { group, halo, box, logo, title, subtitle, badge, badgeGroup, info: node };
+    const caption = make("g", { class: "caption" }, group); // Shown instead of the text inside.
+    const name = make("text", { class: "title", y: NODE_HEIGHT / 2 + 22, "text-anchor": "middle" }, caption);
+    const action = make("text", { class: "subtitle", y: NODE_HEIGHT / 2 + 40, "text-anchor": "middle" }, caption);
+    return { place, group, halo, box, logo, title, subtitle, badge, badgeGroup, caption, name, action, info: node };
   }
 
   makeEdge(edge) {
@@ -275,39 +297,138 @@ export class GraphView {
     const label = make("g", { class: "edge-label" }, this.labelLayer); // The class sets the font measured below.
     const back = make("rect", { height: 24, y: -12, rx: 12 }, label);
     const text = make("text", { y: 4, "text-anchor": "middle" }, label, cut(edge.label, 32));
-    const wide = (text.getComputedTextLength() || edge.label.length * 6.6) + 20;
+    const parts = { group, line, pulse, head, label, back, text, from: edge.from, to: edge.to };
+    GraphView.fitLabel(parts);
+    return parts;
+  }
+
+  static fitLabel({ back, text }) {
+    const wide = (text.getComputedTextLength() || text.textContent.length * 6.6) + 22;
     back.setAttribute("width", wide);
     back.setAttribute("x", -wide / 2);
-    return { group, line, pulse, head, label, from: edge.from, to: edge.to };
+  }
+
+  /** Mark one node and its arrows. Null marks nothing. */
+  highlight(id) {
+    for (const [key, parts] of this.nodes) parts.group.toggleAttribute("data-linked", key === id);
+    for (const parts of this.edges.values()) parts.group.toggleAttribute("data-linked", id !== null && (parts.from === id || parts.to === id));
+  }
+
+  /** Where a node is in the box, for something drawn next to it. */
+  placeOf(id) {
+    const { x, y } = this.pose.nodes.get(id);
+    return { x, top: y - NODE_HEIGHT / 2, bottom: y + NODE_HEIGHT / 2, upper: y < this.pose.height / 2 };
+  }
+
+  // ---- Dragging
+
+  /** Hold an office with the mouse. It follows, with more resistance further out. */
+  grab(event) {
+    const group = event.target.closest(".node");
+    // On a touch screen the same gesture scrolls the page.
+    if (!group || event.button !== 0 || event.pointerType === "touch" || this.dragging) return;
+    event.preventDefault();
+    const { id } = group.dataset;
+    const offset = this.offsets.get(id) || { x: 0, y: 0, speedX: 0, speedY: 0 };
+    this.offsets.set(id, offset);
+    // Undo the resistance, so catching an office on its way back does not make it jump.
+    const pulled = Math.min(REACH * 0.95, Math.hypot(offset.x, offset.y));
+    const undo = REACH / (REACH - pulled);
+    const start = { x: event.clientX - offset.x * undo, y: event.clientY - offset.y * undo };
+    this.dragging = id;
+    this.svg.setPointerCapture(event.pointerId);
+    let last = { x: offset.x, y: offset.y, time: event.timeStamp };
+    let moved = false;
+    const move = (at) => {
+      const [dx, dy] = [at.clientX - start.x, at.clientY - start.y];
+      if (!moved && Math.hypot(at.clientX - event.clientX, at.clientY - event.clientY) < 4) return;
+      if (!moved) this.onHover(null);
+      moved = true;
+      group.toggleAttribute("data-dragged", true);
+      const share = REACH / (REACH + Math.hypot(dx, dy));
+      [offset.x, offset.y] = [dx * share, dy * share];
+      const time = Math.max(8, at.timeStamp - last.time) / 1000;
+      [offset.speedX, offset.speedY] = [(offset.x - last.x) / time, (offset.y - last.y) / time];
+      last = { x: offset.x, y: offset.y, time: at.timeStamp };
+      this.draw(this.pose);
+    };
+    const release = (at) => {
+      this.svg.removeEventListener("pointermove", move);
+      this.svg.removeEventListener("pointerup", release);
+      this.svg.removeEventListener("pointercancel", release);
+      group.toggleAttribute("data-dragged", false);
+      this.dragging = null;
+      if (at.timeStamp - last.time > 80) [offset.speedX, offset.speedY] = [0, 0]; // Held still first.
+      this.springBack();
+    };
+    offset.speedX = 0;
+    offset.speedY = 0;
+    this.svg.addEventListener("pointermove", move);
+    this.svg.addEventListener("pointerup", release);
+    this.svg.addEventListener("pointercancel", release);
+  }
+
+  /** Bring every released office back to its place, starting at the speed it was let go with. */
+  springBack() {
+    cancelAnimationFrame(this.springFrame);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      for (const id of this.offsets.keys()) if (id !== this.dragging) this.offsets.delete(id);
+      this.draw(this.pose);
+      return;
+    }
+    let before = performance.now();
+    const step = (now) => {
+      const time = Math.min(0.032, Math.max(0, now - before) / 1000);
+      before = now;
+      for (const [id, offset] of this.offsets) {
+        if (id === this.dragging) continue;
+        // Small steps keep the spring stable on a slow screen.
+        for (let i = 0; i < 4; i += 1) {
+          offset.speedX += (-260 * offset.x - 21 * offset.speedX) * (time / 4);
+          offset.speedY += (-260 * offset.y - 21 * offset.speedY) * (time / 4);
+          offset.x += offset.speedX * (time / 4);
+          offset.y += offset.speedY * (time / 4);
+        }
+        if (Math.hypot(offset.x, offset.y) < 0.3 && Math.hypot(offset.speedX, offset.speedY) < 4) this.offsets.delete(id);
+      }
+      this.draw(this.pose);
+      if ([...this.offsets.keys()].some((id) => id !== this.dragging)) this.springFrame = requestAnimationFrame(step);
+    };
+    this.springFrame = requestAnimationFrame(step);
   }
 
   draw(pose) {
     this.svg.setAttribute("viewBox", `0 0 ${this.width} ${pose.height}`);
     this.svg.style.height = `${pose.height}px`;
-    for (const [id, at] of pose.nodes) {
+    const places = new Map([...pose.nodes].map(([id, at]) => {
+      const offset = this.offsets.get(id);
+      return [id, offset ? { ...at, x: at.x + offset.x, y: at.y + offset.y } : at];
+    }));
+    for (const [id, at] of places) {
       const parts = this.nodes.get(id);
       if (!parts) continue;
-      parts.group.setAttribute("transform", `translate(${at.x} ${at.y})`);
-      parts.group.style.opacity = at.opacity;
+      parts.place.setAttribute("transform", `translate(${at.x} ${at.y})`);
+      parts.place.style.opacity = at.opacity;
+      parts.caption.style.opacity = at.below;
       const left = -at.w / 2;
       for (const [rect, extra] of [[parts.box, 0], [parts.halo, 6]]) {
         rect.setAttribute("x", left - extra);
         rect.setAttribute("width", at.w + extra * 2);
         rect.setAttribute("rx", at.r + extra);
       }
-      parts.logo.setAttribute("x", left + 10);
-      for (const [text, value, letterWidth] of [[parts.title, parts.info.title, 7.2], [parts.subtitle, parts.info.subtitle, 5.8]]) {
-        const letters = Math.floor((at.w - 62) / letterWidth);
-        text.setAttribute("x", left + 54);
+      parts.logo.setAttribute("x", left + 12);
+      for (const [text, value, letterWidth] of [[parts.title, parts.info.title, parts.letterWidths[0]], [parts.subtitle, parts.info.subtitle, parts.letterWidths[1]]]) {
+        const letters = Math.floor((at.w - 72) / letterWidth);
+        text.setAttribute("x", left + 60);
         text.textContent = letters > 3 ? cut(value, letters) : "";
         text.style.opacity = at.text;
       }
-      parts.badgeGroup.setAttribute("transform", `translate(${at.w / 2 - 6} ${-NODE_HEIGHT / 2 + 6})`);
+      parts.badgeGroup.setAttribute("transform", `translate(${at.w / 2 - 3} ${-NODE_HEIGHT / 2 + 3})`);
     }
     for (const [key, at] of pose.edges) {
       const parts = this.edges.get(key);
       if (!parts) continue;
-      const [a, b] = [pose.nodes.get(parts.from), pose.nodes.get(parts.to)];
+      const [a, b] = [places.get(parts.from), places.get(parts.to)];
       const shape = a && b && (parts.from === parts.to ? selfShape(a) : arrowShape(a, b, at.bend));
       const opacity = shape ? at.opacity * (1 - at.gap ** 3) : 0;
       parts.group.style.opacity = opacity;

@@ -91,7 +91,7 @@ export class Planner {
   describe() {
     const partners = this.partners.map(({ name, origin }) => ({ name, link: `${origin}/` }));
     if (!this.graph) {
-      return { rules_loaded: false, next: "Ask the visitor to press \"Load rules from 3 independent sites\" on this page.", partners };
+      return { rules_loaded: false, next: "Ask the visitor to press \"Load rules from 3 independent sites\" on the planner page.", partners };
     }
     const name = (id) => ({ id, name: this.documentName(id) });
     const serviceName = (key) => `${this.graph.services.get(key).name} (${this.partnerOf(key).name})`;
