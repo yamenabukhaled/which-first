@@ -14,14 +14,45 @@
 .confirming { min-height: 100vh; display: flex; flex-direction: column; }
 .confirming .site-header { padding: 14px 28px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .confirming .address { font: 13px Consolas, Menlo, monospace; text-transform: none; letter-spacing: 0; }
-.confirming main { width: 100%; max-width: 820px; margin: 0; padding: 22px 28px; }
-.confirming h1 { font-size: 2.1rem; margin: 0 0 6px; }
-.confirming h1:focus { outline: none; }
-.confirming .exchange { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 0; }
-.confirming .exchange .card { margin: 0; padding: 16px 18px; }
-.confirming .exchange h2 { font-size: 1.05rem; margin: 0 0 8px; }
-.confirming .exchange ul { margin: 0; padding-left: 18px; }
-.confirming .exchange li + li { margin-top: 6px; }
-.confirming .actions { display: flex; gap: 12px; margin: 0 0 14px; }
-.confirming .actions button { flex: 1; padding: 13px; font-size: 1.1rem; }
-@media (max-width: 520px) { .confirming .exchange { grid-template-columns: 1fr; } }
+.confirming main { width: 100%; max-width: 700px; margin: 0 auto; padding: 24px 28px; }
+.confirming h1 { font-size: 2.1rem; margin: 0 0 6px; text-wrap: balance; }
+.confirming :is(h1, .confirmed):focus { outline: none; }
+.confirming .lead { margin: 0; text-wrap: pretty; }
+
+/* The slip: what you show, then what you receive. The shadows are the edge. Each theme.css
+   adds its own mark and sets the pill: --pill, --pill-ink and --pill-radius. */
+.confirming { --press: cubic-bezier(0.23, 1, 0.32, 1); }
+.confirming .slip { margin: 20px 0 16px; padding: 4px 22px; border: 0; box-shadow: 0 0 0 1px rgb(20 24 32 / 6%), 0 1px 2px rgb(20 24 32 / 5%), 0 10px 24px -8px rgb(20 24 32 / 12%), 0 28px 48px -24px rgb(20 24 32 / 16%); }
+.confirming .slip > div { display: grid; grid-template-columns: 136px 1fr; gap: 4px 18px; padding: 16px 0; }
+.confirming .slip > div + div { border-top: 1px solid rgb(20 24 32 / 8%); }
+.confirming dt { padding-top: 2px; color: #59636e; font-size: 0.92rem; }
+.confirming dd { margin: 0; }
+.confirming .slip ul { margin: 0; padding: 0; list-style: none; }
+.confirming .slip li { font-weight: 600; }
+.confirming .slip li + li { margin-top: 8px; }
+.confirming .slip li .note { display: block; font-weight: 400; line-height: 1.4; }
+.confirming .slip .earned { display: flex; flex-wrap: wrap; gap: 8px; }
+.confirming .slip:has(.earned) > div:last-child dt { padding-top: 5px; }
+.confirming .slip .earned li { margin: 0; padding: 4px 12px; border-radius: var(--pill-radius); background: var(--pill); color: var(--pill-ink); }
+
+.confirming .actions { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; margin: 0 0 14px; }
+.confirming .actions button, .confirmed { min-height: 52px; padding: 12px 16px; font-size: 1.05rem; }
+.confirming .actions button { transition: transform 140ms var(--press), box-shadow 140ms ease; box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 1px 2px rgb(20 24 32 / 18%), 0 8px 18px -8px rgb(20 24 32 / 34%); }
+.confirming .actions .secondary { border-color: transparent; box-shadow: 0 0 0 1px rgb(20 24 32 / 12%), 0 1px 2px rgb(20 24 32 / 6%); }
+.confirming .actions button:active:not(:disabled) { transform: scale(0.975); box-shadow: 0 0 0 1px rgb(20 24 32 / 10%); }
+
+/* Shown for a moment before the window closes. */
+.confirmed { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; border-radius: var(--pill-radius); background: var(--pill); color: var(--pill-ink); transition: opacity 160ms ease, transform 220ms var(--press); }
+.confirmed .reference { font: 0.95rem Consolas, Menlo, monospace; }
+.tick { position: relative; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--pill-ink); transition: transform 260ms var(--press); }
+.tick::after { content: ""; position: absolute; left: 9px; top: 5px; width: 6px; height: 11px; border: solid var(--pill); border-width: 0 2px 2px 0; transform: rotate(45deg); clip-path: inset(-2px); transition: clip-path 260ms 80ms var(--press); }
+@starting-style {
+  .confirmed { opacity: 0; transform: scale(0.98); }
+  .tick { transform: scale(0.8); }
+  .tick::after { clip-path: inset(-2px 100% -2px -2px); }
+}
+@media (max-width: 520px) { .confirming .slip > div { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) {
+  .confirming .actions button, .confirmed, .tick, .tick::after { transition-property: opacity, box-shadow; }
+  .confirming .actions button:active:not(:disabled) { transform: none; }
+}

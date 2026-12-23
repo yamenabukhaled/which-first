@@ -28,36 +28,63 @@
     <main>
       <div class="tool-head">
         <h1>Check a requires.json, find the loops</h1>
-        <p><code>requires.json</code> is one small public file that says what an organization needs, what it accepts instead, and what it issues. Paste one file, or a list of files from organizations that depend on each other.</p>
+        <p>Check any site's <code>requires.json</code> against the v1 schema before plugging it into the graph.</p>
       </div>
 
       <div class="tool">
-        <section class="card" aria-labelledby="source-heading">
-          <h2 id="source-heading">Your JSON</h2>
-          <div class="row">
-            <button id="use-example" type="button">Load the 3-partner example</button>
-            <button id="use-starter" type="button" class="secondary">Load the starter</button>
-            <button id="clear" type="button" class="secondary">Clear</button>
+        <section class="card editor" aria-label="Your file">
+          <form id="fetch-form" novalidate>
+            <label for="url">Fetch from URL <small>Client-side</small></label>
+            <div class="fetch-bar">
+              <input id="url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://example.com/requires.json" aria-describedby="fetch-error">
+              <button id="fetch" type="submit" class="secondary">Fetch</button>
+            </div>
+            <p id="fetch-error" class="error" role="alert" hidden></p>
+          </form>
+          <div class="samples" role="group" aria-label="Samples">
+            <button type="button" class="sample" data-sample="palm_bank" aria-pressed="false">Palm Bank</button>
+            <button type="button" class="sample" data-sample="brightgrid" aria-pressed="false">BrightGrid</button>
+            <button type="button" class="sample" data-sample="harbour_lettings" aria-pressed="false">Harbour Lettings</button>
+            <button type="button" class="sample" data-sample="broken" aria-pressed="false">Broken example</button>
           </div>
-          <textarea id="source" spellcheck="false" autocomplete="off" aria-labelledby="source-heading" placeholder="Paste a requires.json file here, or [ file, file, … ]"></textarea>
-          <p class="note">Checked in this page as you type. Nothing is uploaded, and the example is a copy stored with this page.</p>
+          <div class="source-head">
+            <label for="source">requires.json</label>
+            <span class="note">or drop files anywhere</span>
+            <button id="open-file" type="button" class="secondary">Open file</button>
+            <input id="file" type="file" accept=".json,application/json" multiple hidden>
+          </div>
+          <p id="file-error" class="error" role="alert" hidden></p>
+          <textarea id="source" spellcheck="false" autocomplete="off" placeholder="Paste a requires.json document or choose a sample above…"></textarea>
+          <div class="editor-actions">
+            <button id="validate" type="button">Validate</button>
+            <button id="clear" type="button" class="secondary">Clear</button>
+            <p class="note">Checked in this browser. Nothing is uploaded.</p>
+          </div>
         </section>
-        <section class="card" aria-labelledby="result-heading">
-          <h2 id="result-heading">Result</h2>
-          <div id="verdict" class="verdict" role="status"><strong id="result-title"></strong> <span id="result-detail"></span></div>
-          <ul id="files" class="file-list"></ul>
-          <div id="loop-choice" class="row" role="group" aria-label="Loop to show"></div>
-          <div id="graph" class="graph" hidden></div>
-          <div id="loop-words"></div>
-        </section>
+
+        <div class="tool-side">
+          <section id="result" class="card" aria-labelledby="result-heading">
+            <h2 id="result-heading" class="visually-hidden">Result</h2>
+            <div id="verdict" class="verdict" role="status" tabindex="-1"><strong id="result-title"></strong> <span id="result-detail"></span></div>
+            <ul id="files" class="file-list"></ul>
+            <div id="loop-choice" class="row" role="group" aria-label="Loop to show"></div>
+            <div id="graph" class="graph" hidden></div>
+            <div id="loop-words"></div>
+            <div id="change"></div>
+            <p class="together"><span>Files can each be valid and still trap people together.</span> <button type="button" class="secondary" data-sample="all" aria-pressed="false">Check all three together</button></p>
+          </section>
+          <div class="spec-card">
+            <details id="spec" open>
+              <summary>v1 Specification</summary>
+              <pre id="starter" tabindex="0" aria-label="Template"></pre>
+            </details>
+            <button id="copy" type="button"><span class="copy-label">Copy template</span><span class="copied-label" aria-hidden="true">Copied</span></button>
+            <span id="copied" class="copy-status" role="status"></span>
+          </div>
+        </div>
       </div>
 
       <div class="docs">
-        <section class="card" aria-labelledby="starter-heading">
-          <h2 id="starter-heading">Starter file</h2>
-          <div class="row"><button id="copy" type="button">Copy</button> <span id="copied" role="status"></span></div>
-          <pre id="starter" tabindex="0"></pre>
-        </section>
         <section class="card" aria-labelledby="fields-heading">
           <h2 id="fields-heading">What each field means</h2>
           <table>
@@ -74,8 +101,12 @@
             </tbody>
           </table>
           <p>An id is lowercase letters, digits and <code>_</code>, and starts with a letter. The full rules are in the <a href="requires.schema.json">JSON Schema</a>.</p>
-          <h2>Publish it</h2>
+        </section>
+        <section class="card" aria-labelledby="publish-heading">
+          <h2 id="publish-heading">Publish it</h2>
           <p>Serve the file as <code>/requires.json</code> on your own site, with the header <code>Access-Control-Allow-Origin: *</code>, so other sites can read it with the visitor's permission.</p>
+          <h2>Find loops</h2>
+          <p>Paste a list, <code>[ file, file, … ]</code>, from organizations that depend on each other. Loops are shown as a graph, with the rule changes that remove them.</p>
         </section>
       </div>
     </main>

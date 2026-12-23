@@ -11,6 +11,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const origins = JSON.parse(await readFile(new URL("../sites.config.json", import.meta.url), "utf8")).local;
@@ -303,7 +304,7 @@ try {
 
   await hub.click(button("Confirm at Palm Bank"));
   let popup = await partnerWindow(port, BANK);
-  assert.match(await popup.run("document.body.innerText"), /Temporary stay letter, instead of Utility bill/);
+  assert.match(await popup.run("document.body.innerText"), /Temporary stay letter\s+Instead of Utility bill/);
   await popup.click(button("Cancel"));
   await hub.until(`document.querySelector("#step-message").textContent.includes("Nothing was confirmed")`);
   assert.equal(await hub.run(`document.querySelector("#doc-bank_account_confirmation").checked`), false);
@@ -312,7 +313,8 @@ try {
   for (const [name, origin] of [["Palm Bank", BANK], ["Harbour Lettings", origins["harbour-lettings"]], ["BrightGrid Utilities", origins.brightgrid]]) {
     await hub.click(button(`Confirm at ${name}`));
     popup = await partnerWindow(port, origin);
-    await popup.click(button("Confirm"));
+    await popup.click(button(`Confirm at ${name}`));
+    await popup.until(`/^Confirmed[A-Z]{2}-[A-Z2-9]{6}$/.test(document.querySelector(".confirmed")?.textContent)`, "the receipt before the window closes");
     await hub.until(`document.querySelector("#step-message").textContent.startsWith(${JSON.stringify(`${name} confirmed`)})`);
   }
   assert.match(await hub.run(`document.querySelector("#plan-status").textContent`), /already have everything/);
@@ -347,7 +349,7 @@ try {
   await hub.click(button("Allow"));
   await hub.click(button("Open Palm Bank"));
   popup = await partnerWindow(port, BANK);
-  await popup.click(button("Confirm"));
+  await popup.click(button("Confirm at Palm Bank"));
   await hub.click(button("Update the checklist"));
   await hub.until(`document.querySelector("#ns-msgs").innerText.includes("All finished. PB-")`, "the final answer with the bank's reference");
   assert.equal(await hub.run(`document.querySelector("#doc-bank_account_confirmation").checked`), true);
@@ -366,11 +368,55 @@ try {
   assert.equal(await hub.run(DRAWER_CLOSED), true, "The drawer is not closed on the validator page.");
   await openDrawer(hub);
   await closeDrawer(hub);
-  await hub.click(button("Load the 3-partner example"));
+  await hub.until(`document.querySelector("#spec").open`);
+  for (const [chip, title, text] of [
+    ["Broken example", "4 errors", "services[0].needs[1].accept_instead"],
+    ["Palm Bank", "Valid", "1 service · 5 documents"],
+    ["BrightGrid", "Valid", "Start electricity and water"],
+    ["Harbour Lettings", "Valid", "2 services · 7 documents"],
+  ]) {
+    await hub.click(button(chip));
+    await hub.until(`document.querySelector("#result-title").textContent === ${JSON.stringify(title)} && document.querySelector("#files").textContent.includes(${JSON.stringify(text)}) && !document.querySelector("#spec").open`, `the result of ${chip}`);
+    assert.equal(await hub.run(`document.querySelector('.sample[aria-pressed="true"]').textContent`), chip);
+  }
+  console.log("ok  each sample fills the editor and is checked in one click");
+  await hub.click(button("Check all three together"));
   await hub.until(`document.querySelector("#result-title").textContent === "Circular loop detected" && document.querySelectorAll("#graph .node").length === 3`);
   await hub.run(`(() => { const s = document.querySelector("#source"); s.value = '{"requires_version": 2}'; s.dispatchEvent(new Event("input")); })()`);
-  await hub.until(`document.querySelector("#files").textContent.includes("requires_version: must be 1.")`);
+  await hub.until(`document.querySelector("#files").textContent.includes("requires_versionMust be 1.")`);
   assert.equal(toPartners().length, contacted, "The validator page contacted a partner.");
+  await hub.click(button("Check all three together"));
+  await hub.until(`document.querySelectorAll(".fixes li").length === 3`, "a fix for each office");
+  const looped = await hub.run(`document.querySelector("#source").value`);
+  await hub.click(`document.querySelector(".fixes button")`);
+  await hub.until(`document.querySelector("#result-title").textContent === "Loop removed" && document.querySelectorAll("#graph .node").length === 3 && document.querySelectorAll("#graph .edge").length === 2 && document.querySelector("#graph").dataset.phase === "path"`, "the loop to open into a line");
+  assert.notEqual(await hub.run(`document.querySelector("#source").value`), looped);
+  await hub.click(button("Undo"));
+  await hub.until(`document.querySelector("#result-title").textContent === "Circular loop detected"`);
+  assert.equal(await hub.run(`document.querySelector("#source").value`), looped, "Undo did not bring the files back.");
+  console.log("ok  one click removes the loop, and Undo brings it back");
+  // The visitor's own files: three at once make the loop, and other kinds are refused.
+  const local = (file) => fileURLToPath(new URL(`../${file}`, import.meta.url));
+  const pick = async (...files) => {
+    const { root } = await hub.send("DOM.getDocument");
+    const { nodeId } = await hub.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#file" });
+    await hub.send("DOM.setFileInputFiles", { nodeId, files: files.map(local) });
+  };
+  await pick("sites/palm-bank/requires.json", "sites/brightgrid/requires.json", "sites/harbour-lettings/requires.json");
+  await hub.until(`document.querySelector("#result-title").textContent === "Circular loop detected" && document.querySelectorAll(".file-list > li").length === 3`, "the loop in three opened files");
+  await pick("LICENSE");
+  await hub.until(`document.querySelector("#file-error").textContent === "LICENSE is not a .json file."`);
+  await hub.run(`(() => { const data = new DataTransfer(); data.items.add(new File(['{"requires_version": 3}'], "mine.json")); document.querySelector(".tool-side").dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); })()`);
+  await hub.until(`document.querySelector("#source").value === '{"requires_version": 3}' && document.querySelector("#file-error").hidden && document.querySelector("#result-title").textContent.includes("error")`, "the dropped file");
+  assert.equal(toPartners().length, contacted, "Opening files contacted a partner.");
+  console.log("ok  the visitor's own files open by picking or dropping, several at once");
+  // Only an address the visitor types is fetched. A bare site gets /requires.json.
+  await hub.run(`document.querySelector("#url").value = ${JSON.stringify(BANK)}`);
+  await hub.click(button("Fetch"));
+  await hub.until(`document.querySelector("#result-title").textContent === "Valid" && document.querySelector("#source").value.includes("palm_bank")`, "the fetched file");
+  assert.equal(toPartners().length, contacted + 1);
+  await hub.click(button("Clear"));
+  await hub.until(`document.querySelector("#spec").open && document.querySelector("#result-title").textContent === "Ready"`);
   console.log("ok  the validator finds the loop and names errors, without contacting a partner");
 
   assert.deepEqual(hub.errors, []);

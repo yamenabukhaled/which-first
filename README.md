@@ -132,7 +132,7 @@ Every entry in `needs` is needed. Any one entry in `accepts_instead` can replace
 Organizations that mean the same document must use the same id. Serve the file with
 `Access-Control-Allow-Origin: *`. See the [schema](packages/requires-json/requires.schema.json).
 
-Paste a file, or a list of files, into the hub's **requires.json validator** page
+Paste, open or drop a file, or several files at once, into the hub's **requires.json validator** page
 (`/validator.html`). It checks them in the browser with the same code as the planner. Or check
 files and addresses from the command line, and list the loops between them:
 

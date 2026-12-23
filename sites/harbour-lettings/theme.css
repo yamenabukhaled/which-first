@@ -11,3 +11,5 @@ button:where(:not(.secondary, #agent-app *)) { background: var(--accent); border
 a { color: var(--accent); }
 .confirming .site-header { background: var(--paper); color: var(--brand); border-top: 8px solid var(--brand); border-bottom: 1px solid var(--line); }
 .confirming h1 { font-weight: 400; font-style: italic; }
+.confirming { --pill: #e4e9f3; --pill-ink: #1b2c4f; --pill-radius: 2px; }
+.confirming .slip { border-top: 3px solid var(--accent); }

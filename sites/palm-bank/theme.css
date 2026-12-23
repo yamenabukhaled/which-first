@@ -8,3 +8,4 @@ button:where(:not(#agent-app *)) { border-radius: 999px; padding: 11px 24px; fon
 .card h2 { color: var(--brand); font-size: 1.6rem; font-weight: 400; }
 .confirming .site-header { background: var(--brand); color: #fff; border-bottom: 5px solid var(--accent); }
 .confirming h1 { color: var(--brand); font-weight: 400; }
+.confirming { --pill: #e2efe9; --pill-ink: #0b5a55; --pill-radius: 99px; }
