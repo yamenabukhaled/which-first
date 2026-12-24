@@ -1,5 +1,6 @@
 // Drives the four running sites in real Chrome, as a visitor would.
 // Start the sites first (npm start), then: npm run e2e
+// To test the live sites instead, set SITES_ENV=production.
 //
 // Part 1 uses no AI at all. Part 2 runs the real agent networks across two origins, with a
 // small scripted model in place of a paid one. So it proves the wiring, the consent card
@@ -26,7 +27,7 @@ if (!part) {
 }
 if (!PARTS.includes(part)) throw new Error(`Unknown part "${part}". Use ${PARTS.join(" or ")}.`);
 
-const origins = JSON.parse(await readFile(new URL("../sites.config.json", import.meta.url), "utf8")).local;
+const origins = JSON.parse(await readFile(new URL("../sites.config.json", import.meta.url), "utf8"))[process.env.SITES_ENV || "local"];
 const HUB = origins["which-first"];
 const BANK = origins["palm-bank"];
 const FAKE_KEY = "test-key-not-real-1234567890";
@@ -287,7 +288,9 @@ await new Promise((resolve) => model.listen(0, "127.0.0.1", resolve));
 const router = `http://127.0.0.1:${model.address().port}/v1`;
 
 const profile = await mkdtemp(path.join(os.tmpdir(), "which-first-e2e-"));
-const chrome = spawn(chromePath, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--window-size=1200,900", `${HUB}/`]);
+// Chrome stops a public site from calling this computer, where the scripted model runs.
+const localModel = HUB.startsWith("https:") ? ["--disable-features=LocalNetworkAccessChecks"] : [];
+const chrome = spawn(chromePath, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", ...localModel, "--window-size=1200,900", `${HUB}/`]);
 try {
   let port;
   for (let i = 0; i < 200 && !port; i += 1) {

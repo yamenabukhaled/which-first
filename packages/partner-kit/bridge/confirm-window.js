@@ -25,7 +25,11 @@ export class ConfirmWindow {
 
   show(check, resolve) {
     document.title = `${BRAND}: confirm`;
-    for (const href of [...FONTS, new URL("../styles.css", import.meta.url).href]) document.head.append(el("link", "", { rel: "stylesheet", href }));
+    for (const href of FONTS) document.head.append(el("link", "", { rel: "stylesheet", href }));
+    // Our own styles come first, or the visitor sees a bare page for a moment. The fonts can wait.
+    const styles = el("link", "", { rel: "stylesheet", href: new URL("../styles.css", import.meta.url).href });
+    const styled = new Promise((done) => { for (const event of ["load", "error"]) styles.addEventListener(event, done); });
+    document.head.append(styles);
     document.head.append(el("link", "", { rel: "icon", href: new URL("../logo.svg", import.meta.url).href }));
     const { completes } = this.args;
     const heading = el("h1", completes ? "Hand in the missing document?" : `${check.service}?`, { tabIndex: -1 });
@@ -63,14 +67,14 @@ export class ConfirmWindow {
     });
     const logo = el("img", "", { src: new URL("../logo.svg", import.meta.url).href, alt: "", width: 40, height: 40 });
     document.body.className = "confirming";
-    document.body.append(
-      el("header", "", { className: "site-header" }, [
-        el("p", "", { className: "brand" }, [logo, BRAND]),
-        el("span", location.host, { className: "address" }),
-      ]),
-      box,
-    );
-    heading.focus(); // Not a button, so a stray Enter confirms nothing.
+    const header = el("header", "", { className: "site-header" }, [
+      el("p", "", { className: "brand" }, [logo, BRAND]),
+      el("span", location.host, { className: "address" }),
+    ]);
+    styled.then(() => {
+      document.body.append(header, box);
+      heading.focus(); // Not a button, so a stray Enter confirms nothing.
+    });
   }
 
   /** The buttons turn into the receipt, in the same place and at the same height. */

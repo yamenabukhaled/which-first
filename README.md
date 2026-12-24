@@ -153,12 +153,16 @@ npm run check-requires -- sites/palm-bank/requires.json sites/brightgrid/require
 
 ## Put it online
 
+Live now: [Which First?](https://which-first.pages.dev), [Palm Bank](https://which-first-palm-bank.pages.dev),
+[BrightGrid](https://which-first-brightgrid.pages.dev) and [Harbour Lettings](https://which-first-harbour.pages.dev).
+To put up your own copy:
+
 1. Choose four https addresses, one per site, and put them under `production` in
    `sites.config.json`. The build refuses shared or placeholder addresses.
 2. Run `npm run build:production`.
 3. Upload each folder in `dist/production/` as its own site. Netlify and Cloudflare Pages read
    the included `_headers` file. On another host, send the same headers yourself.
-4. Run `npm run conformance -- --env production`.
+4. Run `npm run conformance -- --env production`, and `npm run e2e` with `SITES_ENV=production` set.
 
 Never send `X-Frame-Options` or `frame-ancestors` for `bridge/`: partners load it in a frame.
 

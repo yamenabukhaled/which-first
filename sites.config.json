@@ -6,9 +6,9 @@
     "harbour-lettings": "http://localhost:8083"
   },
   "production": {
-    "which-first": "https://which-first.example",
-    "palm-bank": "https://palm-bank.example",
-    "brightgrid": "https://brightgrid.example",
-    "harbour-lettings": "https://harbour-lettings.example"
+    "which-first": "https://which-first.pages.dev",
+    "palm-bank": "https://which-first-palm-bank.pages.dev",
+    "brightgrid": "https://which-first-brightgrid.pages.dev",
+    "harbour-lettings": "https://which-first-harbour.pages.dev"
   }
 }
