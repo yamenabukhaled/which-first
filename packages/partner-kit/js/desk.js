@@ -1,6 +1,7 @@
 // The organization's rules, with no page attached. The page, the assistant and the
 // confirmation window that other sites open all use this one class.
 import { REFERENCE_PREFIX } from "../site-config.js";
+import { conditionText } from "./requires-json/conditions.js";
 import { buildGraph, coverNeeds } from "./requires-json/graph.js";
 import { validateRequires } from "./requires-json/validate.js";
 
@@ -47,7 +48,9 @@ export class ServiceDesk {
           ...this.named(need.document),
           accepts_instead: (need.accepts_instead || []).map((option) => ({
             ...this.named(option.document),
-            exception_notes: option.exception_notes || "",
+            exception_notes: conditionText(option.exception_notes || "", option.owed_within_days || 0, this.named(need.document).name),
+            // Named, because a bare number of days read as a deadline for the substitute.
+            still_owed: option.owed_within_days ? { ...this.named(need.document), within_days: option.owed_within_days } : null,
           })),
         })),
         issues: service.issues.map((id) => this.named(id)),
@@ -82,8 +85,10 @@ export class ServiceDesk {
       uses: uses.map((use) => ({
         ...this.named(use.document),
         instead_of: use.substitute ? this.named(use.askedFor).name : null,
-        exception_notes: use.note,
+        exception_notes: conditionText(use.note, use.owedWithinDays, this.named(use.askedFor).name),
       })),
+      // A substitute with a deadline only buys time. This is what must still be brought.
+      still_owed: uses.filter((use) => use.owedWithinDays).map((use) => ({ ...this.named(use.askedFor), within_days: use.owedWithinDays })),
       issues: service.issues.map((id) => this.named(id)),
     };
   }
@@ -91,12 +96,17 @@ export class ServiceDesk {
   /**
    * Confirm a service. This demo keeps no records: it only makes a receipt.
    *
+   * @param {string} completes The reference of an earlier confirmation, when the visitor now
+   *   brings the document that a substitute stood in for. Then no such substitute will do.
    * @return {object} The check's result plus a reference, or the check's refusal.
    */
-  confirm(serviceId, documents) {
+  confirm(serviceId, documents, completes = "") {
     const checked = this.check(serviceId, documents);
     if (!checked.ok) return checked;
-    return { ...checked, reference: ServiceDesk.reference() };
+    if (completes && checked.still_owed.length) {
+      return { ok: false, field: "documents", reason: `To complete ${completes}, bring: ${checked.still_owed.map((item) => item.name).join("; ")}.` };
+    }
+    return { ...checked, reference: ServiceDesk.reference(), ...(completes && { completes }) };
   }
 
   static reference() {

@@ -4,6 +4,7 @@
 
 const ID = /^[a-z][a-z0-9_]{0,63}$/;
 const MAX_TEXT = 500;
+const MAX_DAYS = 3650;
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -111,10 +112,14 @@ export function validateRequires(file) {
           errors.push(`${optionWhere}: must be an object with a document.`);
           return;
         }
-        onlyKeys(option, ["document", "exception_notes"], optionWhere);
+        onlyKeys(option, ["document", "exception_notes", "owed_within_days"], optionWhere);
         checkDocument(option.document, `${optionWhere}.document`);
         if (option.document === need.document) errors.push(`${optionWhere}.document: is the document it replaces.`);
         if (option.exception_notes !== undefined) checkText(option.exception_notes, `${optionWhere}.exception_notes`);
+        const days = option.owed_within_days;
+        if (days !== undefined && !(Number.isInteger(days) && days >= 1 && days <= MAX_DAYS)) {
+          errors.push(`${optionWhere}.owed_within_days: must be a whole number of days from 1 to ${MAX_DAYS}.`);
+        }
       });
     });
   });

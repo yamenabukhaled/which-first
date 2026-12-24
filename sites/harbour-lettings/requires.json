@@ -39,7 +39,8 @@
           "accepts_instead": [
             {
               "document": "guarantor_letter",
-              "exception_notes": "Signed by someone who agrees to cover the rent. Set up rent payments from your own account within 60 days."
+              "exception_notes": "Signed by someone who agrees to cover the rent.",
+              "owed_within_days": 60
             }
           ]
         }

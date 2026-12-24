@@ -39,7 +39,11 @@ export function reviewDetails(action, args) {
   if (!check.ok) return { refusal: check.reason };
   const names = (ids) => ids.map((id) => planner.documentName(id)).join(", ");
   const details = {};
+  const report = args.confirmed && planner.checkReport(args.confirmed);
   if (args.add?.length) details.Tick = names(args.add);
   if (args.remove?.length) details.Untick = names(args.remove);
+  if (report) details.Receipt = `${planner.graph.services.get(report.key).name}, ${args.confirmed.reference}`;
+  const onWord = planner.onWord(args.add || [], report?.key);
+  if (onWord.length) details["Only on your word"] = `${names(onWord)}. No office confirmed this here.`;
   return details;
 }

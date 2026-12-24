@@ -68,7 +68,13 @@
             "required": ["document"],
             "properties": {
               "document": { "$ref": "#/$defs/id" },
-              "exception_notes": { "$ref": "#/$defs/text" }
+              "exception_notes": { "$ref": "#/$defs/text" },
+              "owed_within_days": {
+                "description": "Set this when the substitute only buys time: the document it replaces must still be brought, within this many days.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3650
+              }
             },
             "additionalProperties": false
           }

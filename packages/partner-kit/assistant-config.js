@@ -20,6 +20,7 @@ export function reviewDetails(action, args) {
   return {
     Service: check.service,
     "You hand over": check.uses.map((use) => (use.instead_of ? `${use.name} (instead of ${use.instead_of})` : use.name)).join(", "),
-    "You receive": check.issues.map((item) => item.name).join(", "),
+    ...(args.completes ? { Completes: args.completes } : { "You receive": check.issues.map((item) => item.name).join(", ") }),
+    ...(check.still_owed.length && { "Still owed": check.still_owed.map((item) => `${item.name}, within ${item.within_days} days`).join(", ") }),
   };
 }

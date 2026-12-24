@@ -14,20 +14,31 @@ const object = (properties, required) => ({ type: "object", additionalProperties
 // to the other page says so, and the assistant gives the visitor the link.
 const link = (page) => new URL(page, import.meta.url).href;
 const elsewhere = (page, note) => ({ ok: false, page, reason: note });
-const onPlannerOnly = () => elsewhere("validator", `The visitor is on the validator page. For its offices and loops, ask rules_editor. The checklist and the three demo offices are on the planner page: ${link("./")}`);
+const onPlannerOnly = () => ({ ...elsewhere("validator", `The visitor is on the validator page. For its offices and loops, ask rules_editor. The checklist and the three demo offices are on the planner page: ${link("./")}`), on_this_page: App.validator.summary() });
 const onValidatorOnly = () => elsewhere("planner", `The visitor is on the planner page. Describing their own offices happens on the validator page: ${link("validator.html")}`);
 
 export function registerActions(actions) {
   actions.register({
     name: "get_plan",
-    description: "Read the visitor's checklist, the step-by-step order this page worked out, whether it is blocked and what would unblock it, the loops between offices, where each can break, and each office's link. Changes nothing. Call it before answering anything about documents or order, and again in each turn that needs it. The order is computed by the page: report it, never work out your own.",
+    description: "Read the visitor's checklist, the step-by-step order this page worked out, whether it is blocked and what would unblock it, the loops between offices, where each can break, what is still owed to an office that made an exception, and each office's link. Changes nothing. Call it before answering anything about documents or order, and again in each turn that needs it. The order is computed by the page: report it, never work out your own.",
     effect: "read",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     execute: () => (App.validator ? onPlannerOnly() : { page: "planner", ...App.page.planner.describe() }),
   });
   actions.register({
+    name: "try_plan",
+    description: "Ask the page for the order in another situation, without changing the checklist: with other documents, without an office the visitor will not use, or for only some goals, such as just a lease. Use it when what the visitor says differs from the checklist, or before you say that something is impossible. Call website_get_plan first for ids and names. The page computes the answer: report it, never work out your own.",
+    effect: "read",
+    inputSchema: object({
+      documents: { ...documentIds("Ids of every document the visitor would hold, by their own words. Give [] when they say they have none, whatever the checklist shows."), minItems: 0 },
+      avoid: { type: "array", maxItems: 3, items: text("An office's name, exactly as in website_get_plan."), description: "Offices the visitor will not use." },
+      goals: { ...documentIds("Ids of the documents the visitor wants. Leave out for all goals."), minItems: 1 },
+    }, ["documents"]),
+    execute: (args) => (App.validator ? onPlannerOnly() : App.page.planner.tryPlan(args)),
+  });
+  actions.register({
     name: "update_checklist",
-    description: "Tick or untick documents on the visitor's checklist. Call it only when the visitor says what they have or no longer have, or when an office has confirmed a service and issued documents. Call website_get_plan first for the ids. The browser asks the visitor to confirm. Returns the new plan.",
+    description: "Tick or untick documents on the visitor's checklist. Call it only when the visitor says what they really have or no longer have, or when an office has confirmed a service and issued documents. Call website_get_plan first for the ids. The browser asks the visitor to confirm. After an office confirmed a service, also give confirmed, so the page keeps the reference and the deadline of an exception. Returns the new plan.",
     // The visitor can undo this, so "write" would describe it better. But the runtime runs
     // a "write" without asking, and the spec (section 3.1) wants every write shown first.
     effect: "irreversible",
@@ -37,6 +48,10 @@ export function registerActions(actions) {
       properties: {
         add: documentIds("Ids of documents the visitor now has."),
         remove: documentIds("Ids of documents the visitor does not have after all."),
+        confirmed: {
+          ...object({ service_id: text("The service's id, such as open_account.", 64), reference: text("The office's reference, exactly as it wrote it.", 40) }, ["service_id", "reference"]),
+          description: "Only when exception_desk just reported that the office confirmed. The page refuses a reference that did not come from the office's window, such as one the visitor typed.",
+        },
       },
     },
     execute: (args) => (App.validator ? onPlannerOnly() : App.page.change(args)),
@@ -74,6 +89,7 @@ export function registerActions(actions) {
                 items: object({
                   document: text("The document's name."),
                   condition: text("The office's condition for accepting it, if the visitor gave one.", 300),
+                  owed_within_days: { type: "integer", minimum: 0, maximum: 3650, description: "Only when the visitor said the replaced document must still be brought later: within how many days. 0 removes a deadline." },
                 }, ["document"]),
               },
             }, ["document"]),

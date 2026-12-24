@@ -11,11 +11,11 @@ import { loopPicture, shortName } from "./graph-scene.js";
 import { GraphView } from "./graph-view.js";
 import { findFixes, findOpenings, fixedScene, tryDocument } from "./loop-fixes.js";
 import { loopSummary } from "./loop-summary.js";
-import { describeOffices, officeDetails, planOffice, planRuleChange } from "./office-assistant.js";
+import { describeOffices, officeDetails, planOffice, planRuleChange, summarizeOffices } from "./office-assistant.js";
 import { newOffice } from "./office-data.js";
 import { checkFiles, describePair, findLookalikes, mergeDocument, officeName, sharedId, visitOrder } from "./office-files.js";
 import { OfficeForm } from "./office-form.js";
-import { listOutsideDocuments } from "./requires-json/graph.js";
+import { listOutsideDocuments, MAX_LOOPS } from "./requires-json/graph.js";
 import { TEMPLATE } from "./validator-text.js";
 
 const SAVED = "which-first.offices.v1";
@@ -135,7 +135,7 @@ function check() {
   const several = valid.length > 1;
   const pairs = several ? findLookalikes(valid, graph).filter((pair) => !differentDocuments.has(`${pair.from} ${pair.to}`)) : [];
   if (loops.length) {
-    verdict("loop", loops.length === 1 ? "Circular loop detected" : `${loops.length} circular loops detected`, several ? "Each office makes sense on its own. Together, they trap people." : "This office's own services wait for each other.");
+    verdict("loop", loops.length === 1 ? "Circular loop detected" : `${loops.length}${loops.length >= MAX_LOOPS ? "+" : ""} circular loops detected`, several ? "Each office makes sense on its own. Together, they trap people." : "This office's own services wait for each other.");
     showLoop(valid, graph, loops, 0);
     showDrafts(drafts);
     if (several) showPairs(valid, pairs);
@@ -273,7 +273,7 @@ function validFile(file, graph) {
 function serviceResult(service, graph) {
   const named = (id) => graph.documents.get(id) || id;
   const inputs = service.needs.map(({ document: id, accepts_instead: instead = [] }) => el("li", named(id), {},
-    instead.map((option) => el("span", ` or ${named(option.document)}`))));
+    instead.map((option) => el("span", ` or ${named(option.document)}${option.owed_within_days ? ` for ${option.owed_within_days} days` : ""}`))));
   return el("div", "", { className: "service" }, [
     el("h4", service.name),
     el("div", "", { className: "flow" }, [
@@ -715,6 +715,7 @@ function officePlan(args) {
 }
 
 App.validator = {
+  summary: () => summarizeOffices(officeTexts()),
   describe: () => describeOffices(officeTexts(), { isExample, different: differentDocuments, brought: broughtAlong }),
   /** What saving would do: readable details for the dialog, or {refusal}. */
   reviewOffice(args) {

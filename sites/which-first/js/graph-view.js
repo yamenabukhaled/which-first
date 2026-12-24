@@ -10,6 +10,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const NODE_HEIGHT = 60;
 const REACH = 130; // How far an office can be dragged from its place, in pixels.
 export const MOVE_TIME = 520; // From one line to another, in milliseconds. The step cards use it too.
+const LANE = 26; // How far above the offices an owed document travels back.
 const LOOP_TIME = 700; // Into or out of a loop: the big move.
 export const COLUMN_GAP = 12; // The step cards' gap in theme.css, so each node sits above its card.
 
@@ -47,7 +48,7 @@ function ringPose({ nodes, edges }, width) {
       y: high - low < 0.01 ? height * 0.6 : mix(top, bottom, (points[i].y - low) / (high - low)),
       w, r: 16, text: 1, below: 0, opacity: 1,
     }])),
-    edges: new Map(edges.map((edge) => [edgeKey(edge), { bend, lift: 0, gap: 0, opacity: 1 }])),
+    edges: new Map(edges.map((edge) => [edgeKey(edge), { bend, lift: 0, gap: 0, lane: 0, opacity: 1 }])),
   };
 }
 
@@ -56,13 +57,17 @@ function linePose({ nodes, edges }, width) {
   const column = (width + COLUMN_GAP) / nodes.length;
   const place = new Map(nodes.map((node, i) => [node.id, i]));
   // An arrow that skips an office goes over it, so it needs room above.
-  const y = edges.some((edge) => place.get(edge.to) - place.get(edge.from) !== 1) ? 78 : 50;
+  const skips = edges.some((edge) => !edge.promise && place.get(edge.to) - place.get(edge.from) !== 1);
+  // Owed documents travel back above everything else, each in its own lane.
+  const promises = edges.filter((edge) => edge.promise);
+  const y = (skips ? 78 : 50) + promises.length * LANE;
   return {
     height: y + 84,
     nodes: new Map(nodes.map((node, i) => [node.id, { x: column * (i + 0.5) - COLUMN_GAP / 2, y, w: 60, r: 16, text: 0, below: 1, opacity: 1 }])),
     edges: new Map(edges.map((edge) => {
+      if (edge.promise) return [edgeKey(edge), { bend: 0, lift: 0, gap: 0, lane: LANE * (promises.indexOf(edge) + 1) + (skips ? 28 : 0), opacity: 1 }];
       const neighbors = place.get(edge.to) - place.get(edge.from) === 1;
-      return [edgeKey(edge), { bend: neighbors ? 0 : 56, lift: neighbors ? -20 : 0, gap: 0, opacity: 1 }];
+      return [edgeKey(edge), { bend: neighbors ? 0 : 56, lift: neighbors ? -20 : 0, gap: 0, lane: 0, opacity: 1 }];
     })),
   };
 }
@@ -77,7 +82,7 @@ function rowPose({ nodes }, width) {
   };
 }
 
-const POSES = { loop: ringPose, path: linePose, done: linePose, stuck: rowPose };
+const POSES = { loop: ringPose, path: linePose, owed: linePose, done: linePose, stuck: rowPose };
 
 /**
  * The pose between two poses. Things in only one of them fade in place: the old ones leave
@@ -148,6 +153,19 @@ function selfShape(a) {
   };
 }
 
+/** An owed document: up from the office that issues it, back along its lane, and down. */
+function laneShape(a, b, lane) {
+  const [from, to] = [a.y - NODE_HEIGHT / 2 - 4, b.y - NODE_HEIGHT / 2 - 10];
+  const top = Math.min(a.y, b.y) - NODE_HEIGHT / 2 - lane;
+  const side = Math.sign(b.x - a.x) || 1;
+  const r = Math.min(12, Math.abs(b.x - a.x) / 2, Math.max(0, Math.min(from, to) - top));
+  return {
+    middle: { x: (a.x + b.x) / 2, y: top },
+    head: { x: b.x, y: to + 4, angle: 90 },
+    line: () => `M${a.x} ${from}V${top + r}Q${a.x} ${top} ${a.x + side * r} ${top}H${b.x - side * r}Q${b.x} ${top} ${b.x} ${top + r}V${to}`,
+  };
+}
+
 // ---- The view ----------------------------------------------------------------------
 
 export class GraphView {
@@ -175,6 +193,8 @@ export class GraphView {
     new ResizeObserver(() => {
       if (this.scene && this.box.clientWidth && this.box.clientWidth !== this.width) this.finish();
     }).observe(box);
+    // Labels are measured. When the web font arrives late, measure them again.
+    document.fonts?.addEventListener("loadingdone", () => { if (this.scene && !this.frame) this.finish(); });
   }
 
   /** Will this scene start from its loop? Only if a loop, or nothing yet, is on screen. */
@@ -268,9 +288,12 @@ export class GraphView {
     for (const edge of picture.edges) {
       const key = edgeKey(edge);
       if (!this.edges.has(key)) this.edges.set(key, this.makeEdge(edge));
+      const parts = this.edges.get(key);
+      parts.promise = Boolean(edge.promise); // The arrow that snapped comes back as one.
+      parts.text.textContent = cut(edge.label, 32);
     }
     for (const [key, parts] of this.edges) {
-      const state = broken.includes(key) ? "broken" : tone === "loop" ? "waiting" : "flowing";
+      const state = parts.promise ? "promise" : broken.includes(key) ? "broken" : tone === "loop" ? "waiting" : "flowing";
       parts.group.setAttribute("class", `edge ${state}`);
       parts.label.setAttribute("class", `edge-label ${state}`);
       GraphView.fitLabel(parts); // Again each time, because the web font may have arrived.
@@ -448,7 +471,7 @@ export class GraphView {
       const parts = this.edges.get(key);
       if (!parts) continue;
       const [a, b] = [places.get(parts.from), places.get(parts.to)];
-      const shape = a && b && (parts.from === parts.to ? selfShape(a) : arrowShape(a, b, at.bend));
+      const shape = a && b && (parts.promise ? laneShape(a, b, at.lane) : parts.from === parts.to ? selfShape(a) : arrowShape(a, b, at.bend));
       const opacity = shape ? at.opacity * (1 - at.gap ** 3) : 0;
       parts.group.style.opacity = opacity;
       parts.label.style.opacity = opacity;
@@ -463,7 +486,9 @@ export class GraphView {
   /** The picture in words, for screen readers. */
   static describe(scene) {
     const name = (id) => scene.nodes.find((node) => node.id === id)?.title || id;
-    const arrows = scene.edges.map((edge) => `${name(edge.to)} needs ${edge.label} from ${name(edge.from)}`);
+    const arrows = scene.edges.map((edge) => (edge.promise
+      ? `${edge.paper} from ${name(edge.from)} goes back to ${name(edge.to)}. ${edge.label}`
+      : `${name(edge.to)} needs ${edge.label} from ${name(edge.from)}`));
     const order = scene.mode === "path" ? [`Order: ${scene.nodes.map((node) => `${node.title}, ${node.subtitle}`).join("; then ")}`] : [];
     return [scene.title, ...order, ...arrows].join(". ");
   }

@@ -5,6 +5,7 @@ import { findFixes, findOpenings, tryDocument } from "./loop-fixes.js";
 import { missingAnswers } from "./file-errors.js";
 import { addDocument, newOffice, readOffice, renameOffice, renameService } from "./office-data.js";
 import { checkFiles, documentIdFor, findLookalikes, officeName, visitOrder } from "./office-files.js";
+import { conditionText } from "./requires-json/conditions.js";
 import { listOutsideDocuments } from "./requires-json/graph.js";
 
 const MAX_LOOPS = 6; // Trying changes for each loop checks every file again.
@@ -39,8 +40,9 @@ export function describeOffices(texts, { isExample = false, different = new Set(
     problem,
     loops: loops.slice(0, MAX_LOOPS).map((loop) => describeLoop(valid, graph, loop, loops.length)),
     loop_count: loops.length,
-    order_that_works: order?.map((service) => `${service.organization.name}: ${service.name}`) || null,
-    documents_no_office_here_gives: outside.map((id) => ({ document: named(id), visitor_says_people_have_it: brought.has(id) })),
+    // "Not asked" must not read as "no": the assistant told visitors they had said so.
+    documents_no_office_here_gives: outside.map((id) => ({ document: named(id), do_people_have_it: brought.has(id) ? "The visitor said yes." : "Nobody asked the visitor yet." })),
+    order_for_people_who_have_what_they_need_from_elsewhere: order?.map((service) => `${service.organization.name}: ${service.name}`) || null,
     maybe_the_same_document: graph
       ? findLookalikes(valid, graph).filter((pair) => !different.has(`${pair.from} ${pair.to}`)).map((pair) => [pair.fromName, pair.toName])
       : [],
@@ -56,7 +58,12 @@ function servicesOf(text) {
     name: service.name,
     needs: (service.needs || []).map((need) => ({
       document: named(need.document),
-      accepts_instead: (need.accepts_instead || []).map((option) => ({ document: named(option.document), ...condition(option.exception_notes) })),
+      accepts_instead: (need.accepts_instead || []).map((option) => ({
+        document: named(option.document),
+        ...condition(option.exception_notes),
+        // Named, because a bare number of days read as a deadline for the substitute.
+        ...(option.owed_within_days && { must_still_bring: { document: named(need.document), owed_within_days: option.owed_within_days } }),
+      })),
     })),
     gives: (service.issues || []).map(named),
     ...condition(service.exception_notes),
@@ -82,13 +89,19 @@ function describeLoop(files, graph, loop, loopCount) {
   };
 }
 
+/** The page in one line, for an assistant that asked for the other page. */
+export function summarizeOffices(texts) {
+  const { loops } = checkFiles(texts);
+  return { offices: texts.map((text, index) => officeName(text) || `File ${index + 1}`), loop_count: loops.length };
+}
+
 /**
  * Work out what saving an office would do, without doing it. An office with the same name is
  * replaced, and keeps its ids and any condition that is not mentioned.
  *
  * @param {string[]} texts The offices on the page.
  * @param {object} wanted {office, services: [{name, needs: [{document, accepts_instead:
- *   [{document, condition}]}], gives: [name], condition}]}
+ *   [{document, condition, owed_within_days}]}], gives: [name], condition}]}
  * @return {object} {ok: true, text, index, removed} or {ok: false, reason}. "index" is the
  *   office it replaces, or -1. "removed" lists what the old version had and this one has not.
  */
@@ -119,13 +132,17 @@ export function planOffice(texts, { office = "", services = [] } = {}) {
   const text = JSON.stringify(data, null, 2);
   const { errors } = checkFiles([text]).files[0];
   if (errors.length) return refuse(`${name} is not complete: ${missingAnswers(errors).join(", ") || errors.map((error) => error.reason).join(" ")}.`);
+  if (old && JSON.stringify(old) === JSON.stringify(data)) return refuse(`${name} already looks like that. Nothing changed.`);
   return { ok: true, text, index, removed: old ? lost(old, data) : [] };
 }
 
 /** A planned office in the visitor's words, for the dialog that asks before it is saved. */
 export function officeDetails({ text, index, removed }) {
   const { offices: [office] } = describeOffices([text]);
-  const need = ({ document, accepts_instead: instead }) => [document, ...instead.map((option) => option.document + (option.condition ? ` (${option.condition})` : ""))].join(", or ");
+  const need = ({ document, accepts_instead: instead }) => [document, ...instead.map((option) => {
+    const conditions = conditionText(option.condition || "", option.must_still_bring?.owed_within_days || 0, document);
+    return option.document + (conditions ? ` (${conditions})` : "");
+  })].join(", or ");
   const details = { [index < 0 ? "New office" : "Changes"]: office.office };
   for (const { name, needs, gives, condition } of office.services) {
     details[name] = `Bring: ${needs.map(need).join("; ") || "nothing"}. Leave with: ${gives.join(", ")}.${condition ? ` Condition: ${condition}` : ""}`;
@@ -143,16 +160,39 @@ function addNeed(data, service, wanted, before, known) {
     addDocument(data, service, need, option.document, known);
     const optionId = documentIdFor([data, ...known], option.document);
     const entry = need.accepts_instead?.find((other) => other.document === optionId);
-    const note = option.condition?.trim() || oldNeed?.accepts_instead?.find((other) => other.document === optionId)?.exception_notes;
+    const oldEntry = oldNeed?.accepts_instead?.find((other) => other.document === optionId);
+    const note = option.condition?.trim() || oldEntry?.exception_notes;
+    const days = option.owed_within_days ?? oldEntry?.owed_within_days;
     if (entry && note) entry.exception_notes = note;
+    if (entry && days) entry.owed_within_days = days; // 0 takes an old deadline away.
   }
 }
 
-/** What a new version of an office leaves out, by name. */
+/**
+ * What a new version of an office leaves out, in words. An AI can drop a rule by mistake, so
+ * the visitor sees each one, also when the document is still used somewhere else.
+ */
 function lost(old, data) {
-  const services = old.services.filter((service) => !data.services.some((other) => other.id === service.id)).map((service) => service.name);
-  const documents = Object.keys(old.documents).filter((id) => !data.documents[id]).map((id) => old.documents[id]);
-  return [...services, ...documents].filter(Boolean);
+  const gone = Object.keys(old.documents).filter((id) => !data.documents[id]);
+  const list = gone.map((id) => old.documents[id]);
+  const say = (id, words) => { if (!gone.includes(id)) list.push(words); };
+  const named = (id) => old.documents[id] || id;
+  const services = old.services.filter((before) => {
+    const after = data.services.find((service) => service.id === before.id);
+    if (!after) return true;
+    for (const id of before.issues || []) if (!after.issues.includes(id)) say(id, `${named(id)}, from what "${before.name}" gives`);
+    for (const need of before.needs || []) {
+      const now = after.needs.find((entry) => entry.document === need.document);
+      if (!now) say(need.document, `the need for ${named(need.document)} in "${before.name}"`);
+      for (const option of now ? need.accepts_instead || [] : []) {
+        const kept = now.accepts_instead?.find((entry) => entry.document === option.document);
+        if (!kept) say(option.document, `${named(option.document)} instead of ${named(need.document)}`);
+        else if (option.owed_within_days && !kept.owed_within_days) list.push(`the deadline to bring the ${named(need.document)}`);
+      }
+    }
+    return false;
+  });
+  return [...services.flatMap((service) => [service.name, service.exception_notes && `its condition "${service.exception_notes}"`]), ...list].filter(Boolean);
 }
 
 /**

@@ -18,6 +18,8 @@ export class ConfirmWindow {
   ask() {
     const check = this.desk.check(this.args.service_id, this.args.documents);
     if (!check.ok) return check;
+    // Bringing what is still owed: refuse at once when it is not among the documents.
+    if (this.args.completes && check.still_owed.length) return this.desk.confirm(this.args.service_id, this.args.documents, this.args.completes);
     return new Promise((resolve) => this.show(check, resolve));
   }
 
@@ -25,7 +27,8 @@ export class ConfirmWindow {
     document.title = `${BRAND}: confirm`;
     for (const href of [...FONTS, new URL("../styles.css", import.meta.url).href]) document.head.append(el("link", "", { rel: "stylesheet", href }));
     document.head.append(el("link", "", { rel: "icon", href: new URL("../logo.svg", import.meta.url).href }));
-    const heading = el("h1", `${check.service}?`, { tabIndex: -1 });
+    const { completes } = this.args;
+    const heading = el("h1", completes ? "Hand in the missing document?" : `${check.service}?`, { tabIndex: -1 });
     const confirm = el("button", `Confirm at ${BRAND}`, { type: "button" });
     const cancel = el("button", "Cancel", { type: "button", className: "secondary" });
     const row = (title, list) => el("div", "", {}, [el("dt", title), el("dd", "", {}, [list])]);
@@ -36,13 +39,15 @@ export class ConfirmWindow {
       el("p", `${this.caller} asked us to do this for you. ${CONFIRM_NOTE}`, { className: "lead" }),
       el("dl", "", { className: "card slip" }, [
         row("What you show", el("ul", "", {}, check.uses.map(ConfirmWindow.useItem))),
-        row("What you receive", el("ul", "", { className: "earned" }, check.issues.map((item) => el("li", item.name)))),
+        completes
+          ? row("What it completes", el("ul", "", { className: "earned" }, [el("li", `${check.service}, ${completes}`)]))
+          : row("What you receive", el("ul", "", { className: "earned" }, check.issues.map((item) => el("li", item.name)))),
       ]),
       actions,
       note,
     ]);
     confirm.addEventListener("click", () => {
-      const result = this.desk.confirm(this.args.service_id, this.args.documents);
+      const result = this.desk.confirm(this.args.service_id, this.args.documents, completes);
       if (result.ok) ConfirmWindow.showConfirmed(actions, note, result.reference, this.caller);
       // The other site closes this window when it gets the answer, so the visitor sees the
       // check first. If they close the window themselves, the answer goes out at once.

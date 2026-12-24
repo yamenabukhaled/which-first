@@ -21,6 +21,13 @@ export function actionDefinitions(serviceIds) {
       },
     },
   };
+  const confirmation = {
+    ...request,
+    properties: {
+      ...request.properties,
+      completes: { type: "string", minLength: 1, maxLength: 40, description: "Only when the visitor now brings a document that was still owed: the reference of that earlier confirmation." },
+    },
+  };
   return {
     requirements: {
       name: "get_requirements",
@@ -36,9 +43,9 @@ export function actionDefinitions(serviceIds) {
     },
     confirm: {
       name: "confirm_service",
-      description: "Confirm one service with the documents the visitor holds. Call it only when the visitor asks to go ahead, after website_get_requirements. The visitor reviews and confirms it in this site's own dialog or window, so do not ask again in chat. Returns a reference and the ids of the documents issued, or ok false with a reason.",
+      description: "Confirm one service with the documents the visitor holds. Call it only when the visitor asks to go ahead, after website_get_requirements. The visitor reviews and confirms it in this site's own dialog or window, so do not ask again in chat. Returns a reference and the ids of the documents issued, what is still owed later, or ok false with a reason.",
       effect: "irreversible",
-      inputSchema: request,
+      inputSchema: confirmation,
     },
   };
 }

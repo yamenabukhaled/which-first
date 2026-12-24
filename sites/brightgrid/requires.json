@@ -18,7 +18,8 @@
           "accepts_instead": [
             {
               "document": "provisional_offer_letter",
-              "exception_notes": "It must show the full address and a move-in date. Send the signed agreement within 30 days."
+              "exception_notes": "It must show the full address and a move-in date.",
+              "owed_within_days": 30
             }
           ]
         }

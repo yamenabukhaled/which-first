@@ -3,6 +3,7 @@
 // Usage: node check-requires.mjs <file or URL> [...more]
 import { readFile } from "node:fs/promises";
 import { validateRequires } from "../lib/validate.js";
+import { conditionText } from "../lib/conditions.js";
 import { buildGraph, findBreaks, findLoops } from "../lib/graph.js";
 
 const sources = process.argv.slice(2);
@@ -35,13 +36,22 @@ for (const source of sources) {
 }
 
 if (files.length) {
-  const graph = buildGraph(files);
+  let graph;
+  try {
+    graph = buildGraph(files);
+  } catch (error) { // Two files describe the same service.
+    console.error(`\n${error.message}`);
+    process.exit(1);
+  }
   const loops = findLoops(graph);
   console.log(`\n${loops.length} loop(s) between ${graph.services.size} service(s).`);
   for (const loop of loops) {
     console.log(`\n  ${[...loop.map((edge) => edge.from), loop[0].from].join(" -> ")}`);
     const breaks = findBreaks(graph, loop);
-    for (const item of breaks) console.log(`    can break at ${item.service}: ${item.substitute} instead of ${item.askedFor}`);
+    for (const item of breaks) {
+      const owed = conditionText("", item.owedWithinDays, item.askedFor);
+      console.log(`    can break at ${item.service}: ${item.substitute} instead of ${item.askedFor}${owed && `. ${owed}`}`);
+    }
     if (!breaks.length) console.log("    no published substitute breaks this loop");
   }
 }

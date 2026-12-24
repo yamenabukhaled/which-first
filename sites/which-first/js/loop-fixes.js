@@ -6,6 +6,7 @@
 // as before. Only which one it asks for first is different.
 import { loopPicture } from "./graph-scene.js";
 import { documentIdFor } from "./office-files.js";
+import { conditionText } from "./requires-json/conditions.js";
 import { checkText } from "./requires-json/check-text.js";
 import { listOutsideDocuments } from "./requires-json/graph.js";
 
@@ -77,8 +78,9 @@ function askForSubstitute(files, { service: key, askedFor, substitute }) {
   const { office, service, need, field } = locate(changed, key, askedFor);
   const option = need.accepts_instead.find((entry) => entry.document === substitute);
   // A need has no note of its own, so the substitute's conditions move to the service.
-  if (option.exception_notes) {
-    const note = `${office.documents[substitute]}: ${option.exception_notes}`;
+  const conditions = conditionText(option.exception_notes || "", option.owed_within_days || 0, office.documents[askedFor]);
+  if (conditions) {
+    const note = `${office.documents[substitute]}: ${conditions}`;
     service.exception_notes = [service.exception_notes, note].filter(Boolean).join(" ");
   }
   need.document = substitute;

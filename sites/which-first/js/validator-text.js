@@ -21,7 +21,8 @@ export const TEMPLATE = `{
           "accepts_instead": [
             {
               "document": "school_letter",
-              "exception_notes": "Dated within 3 months."
+              "exception_notes": "Dated within 3 months.",
+              "owed_within_days": 60
             }
           ]
         }

@@ -39,7 +39,9 @@ Try this, with no AI key:
    unrolls into numbered steps. Ticking documents yourself does the same.
 4. Press **Confirm at …** on step 1. The partner's own window opens (allow pop-ups). Confirm
    there, and your checklist updates.
-5. Open **requires.json validator** at the top to check your own files.
+5. Finish every step of **Staying at a friend's**. The bank made an exception, so you are not done:
+   the arrow that snapped comes back with a date. Press **Bring it to Palm Bank** to close it.
+6. Open **requires.json validator** at the top to check your own files.
 
 | Situation | A photo ID and… | The loop breaks at | Order |
 | --- | --- | --- | --- |
@@ -126,7 +128,7 @@ Any organization can publish this file so that other sites can plan around its p
     "name": "Open a bank account",
     "needs": [{
       "document": "utility_bill",
-      "accepts_instead": [{ "document": "temporary_stay_letter", "exception_notes": "Bring a bill within 90 days." }]
+      "accepts_instead": [{ "document": "temporary_stay_letter", "exception_notes": "It must name you.", "owed_within_days": 90 }]
     }],
     "issues": ["bank_account_confirmation"]
   }]
@@ -134,6 +136,8 @@ Any organization can publish this file so that other sites can plan around its p
 ```
 
 Every entry in `needs` is needed. Any one entry in `accepts_instead` can replace its document.
+`owed_within_days` is for a substitute that only buys time: the document it replaces must still
+come within that many days. A planner can then track the deadline instead of hiding it in a note.
 Organizations that mean the same document must use the same id. Serve the file with
 `Access-Control-Allow-Origin: *`. See the [schema](packages/requires-json/requires.schema.json).
 
@@ -161,11 +165,14 @@ Never send `X-Frame-Options` or `frame-ancestors` for `bridge/`: partners load i
 ## Limits
 
 - Partners do not check documents and keep no records. A confirmation is only a receipt.
-- The checklist believes what you tick.
+- The checklist believes what you tick. A receipt needs an answer from the office's own window:
+  a reference that is only typed in the chat is refused.
 - The hub plans only when all three files load, because a partial plan could be wrong.
-- Reload the page and you must press the button again: consent is not remembered.
-- The plan is the shortest possible up to 14 reachable services. Above that it is correct but
-  may include extra steps.
+- Reload the page and you must press the button again: consent is not remembered. Your ticks,
+  receipts and deadlines are, in this browser only. **Reset** forgets them.
+- A deadline counts from the day you confirm here. Only the calendar file you save reminds you.
+- The plan is the shortest possible up to 14 reachable services. Above that it is correct and
+  has no useless step, but a shorter one may exist.
 - Everything in the agent networks, instructions included, is public.
 
 ## License

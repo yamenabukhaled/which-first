@@ -133,9 +133,24 @@ export class OfficeForm {
     return el("li", "", {}, [
       this.name(need.document),
       this.cross(service, "needs", at, need.document),
-      ...(need.accepts_instead || []).map((option, index) => el("span", `or ${this.name(option.document)}`, { title: option.exception_notes || "" }, [this.cross(service, need, index, option.document)])),
+      ...(need.accepts_instead || []).map((option, index) => el("span", `or ${this.name(option.document)}`, { title: option.exception_notes || "" }, [
+        this.deadline(need, option, `${key}.accepts_instead[${index}].owed_within_days`),
+        this.cross(service, need, index, option.document),
+      ])),
       or,
     ]);
+  }
+
+  /** A substitute may only buy time. Then the document it replaces is owed within some days. */
+  deadline(need, option, key) {
+    const input = el("input", "", { type: "number", min: 1, max: 3650, step: 1, placeholder: "–", value: option.owed_within_days ?? "", ariaLabel: `Days until ${this.name(need.document)} must still be brought. Leave empty when ${this.name(option.document)} is enough.` });
+    input.dataset.field = key;
+    input.addEventListener("input", () => {
+      if (input.value === "") delete option.owed_within_days;
+      else option.owed_within_days = Number(input.value);
+      this.changed();
+    });
+    return el("label", "", { className: "deadline", title: `Is ${this.name(need.document)} still needed later? Leave empty when it is not.` }, ["for", input, "days"]);
   }
 
   name(id) {

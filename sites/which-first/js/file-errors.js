@@ -8,7 +8,7 @@ const FIELDS = {
   organization: ["id", "name"],
   services: ["id", "name", "needs", "issues", "exception_notes"],
   needs: ["document", "accepts_instead"],
-  accepts_instead: ["document", "exception_notes"],
+  accepts_instead: ["document", "exception_notes", "owed_within_days"],
 };
 const pretty = (value) => JSON.stringify(value, null, 2);
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);

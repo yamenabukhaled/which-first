@@ -51,7 +51,7 @@ export class AssistantMount {
         AssistantMount.greet();
       }
       // For a site that arranges the panel further. See js/assistant-setup.js.
-      document.dispatchEvent(new CustomEvent("assistant-ready", { detail: { needsKey } }));
+      document.dispatchEvent(new CustomEvent("assistant-ready", { detail: { needsKey, engine: booted.engine } }));
       return booted.engine;
     } catch (error) {
       // The page must keep working without the assistant.

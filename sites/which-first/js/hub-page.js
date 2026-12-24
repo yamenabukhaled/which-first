@@ -7,11 +7,16 @@ import { el } from "./dom.js";
 import { planScene, shortName } from "./graph-scene.js";
 import { GraphView, MOVE_TIME } from "./graph-view.js";
 import { confirmWithPartner, loadRequires } from "./partners.js";
+import { planText } from "./plan-text.js";
+import { calendarFile, daysUntil, readableDay } from "./receipts.js";
+import { conditionText } from "./requires-json/conditions.js";
 
 const MESSAGE_TIME = 9000;
+const LINE = ["path", "owed", "done"]; // The pictures with one step card under each office.
 const ICONS = {
   paper: "M4 2.5h5l3 3v8H4zM9 2.5v3h3",
   arrow: "M3 8h10M9 4l4 4-4 4",
+  back: "M13 12V8.5a3 3 0 0 0-3-3H3M6 2.5l-3 3 3 3",
 };
 const BREAK_TEXT = { held: "you have it", obtainable: "you can get it", missing: "you don't have it" };
 
@@ -48,8 +53,13 @@ export class HubPage {
     }));
     for (const id of ["#load", "#reload"]) document.querySelector(id).addEventListener("click", () => this.load());
     document.querySelector("#reset").addEventListener("click", () => {
-      this.planner.receipts = [];
+      this.planner.forgetReceipts();
       this.usePreset(this.presets[0]);
+    });
+    const copy = document.querySelector("#copy-plan");
+    copy.addEventListener("click", async () => {
+      const copied = await navigator.clipboard.writeText(planText(this.planner)).then(() => true, () => false);
+      this.say(copied ? "The plan is copied. Paste it into a message or a note." : "Your browser did not allow copying.");
     });
     // Pointing at a step card also marks its office in the picture.
     const steps = document.querySelector("#steps");
@@ -76,7 +86,8 @@ export class HubPage {
     // A plan from only some of the offices could be wrong, so show none.
     const failed = files.includes(null);
     for (const id of ["#workspace", "#loop-details"]) document.querySelector(id).hidden = failed;
-    document.querySelector("#gate").hidden = !failed;
+    // The privacy points help people decide to press the button. After that they are clutter.
+    for (const id of ["#gate", "#privacy"]) document.querySelector(id).hidden = !failed;
     if (failed) {
       document.querySelector("#load").textContent = "Try again";
       document.querySelector("#load").focus();
@@ -137,9 +148,13 @@ export class HubPage {
     });
     thumb.classList.toggle("shown", Boolean(active));
     if (active) {
+      // On a phone the row scrolls sideways, so keep the pressed one in sight.
+      const row = active.parentElement;
+      if (active !== this.activePreset && row.scrollWidth > row.clientWidth) row.scrollTo({ left: active.offsetLeft - (row.clientWidth - active.offsetWidth) / 2, behavior: "smooth" });
       thumb.style.width = `${active.offsetWidth}px`;
       thumb.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px)`;
     }
+    this.activePreset = active;
     document.querySelector("#reset").disabled = active === buttons[0] && !this.planner.receipts.length;
   }
 
@@ -169,8 +184,6 @@ export class HubPage {
   renderChecklist() {
     const { graph, checklist } = this.planner;
     for (const id of graph.documents.keys()) document.querySelector(`#doc-${id}`).checked = checklist.held.has(id);
-    const count = this.planner.held().length;
-    document.querySelector("#tick-count").textContent = `${count} ${count === 1 ? "tick is" : "ticks are"} saved in this browser only: the kind of document, never the document.`;
   }
 
   /** @param {boolean} afresh The picture plays the loop first, so every card arrives after it. */
@@ -180,17 +193,19 @@ export class HubPage {
     document.querySelector("#graph-status").textContent = scene.title;
     document.querySelector("#plan-status").textContent = scene.detail;
     document.querySelector("#legend").hidden = scene.mode !== "loop";
+    document.querySelector("#copy-plan").hidden = !["path", "owed"].includes(scene.mode);
 
     // One card under each node of the line, in the same order. Without a line, only the
     // steps that are still possible.
     const steps = document.querySelector("#steps");
     // Where each card is now, even in the middle of a move.
     const places = new Map(afresh ? [] : [...steps.children].map((card) => [card.dataset.step, card.getBoundingClientRect()]));
-    const doneNodes = ["path", "done"].includes(scene.mode) ? scene.nodes.filter((node) => node.state === "done") : [];
+    const doneNodes = LINE.includes(scene.mode) ? scene.nodes.filter((node) => node.state === "done") : [];
     steps.replaceChildren(
       ...doneNodes.map((node) => this.doneItem(node.id)),
       ...plan.steps.map((step, index) => this.stepItem(step, index)),
     );
+    this.renderPromises(steps);
     steps.style.setProperty("--columns", Math.max(1, steps.children.length));
     steps.hidden = !steps.children.length;
     // New cards rise in. The others slide to their new place together with their office above.
@@ -220,6 +235,53 @@ export class HubPage {
         return button;
       })),
     );
+  }
+
+  /**
+   * Show what is still owed on the card of the office that issues it, because that is the
+   * moment to bring it. Without such a card, on the card of the office that waits for it.
+   */
+  renderPromises(steps) {
+    const cardOf = (key) => key && steps.querySelector(`[data-step="${key}"]`);
+    for (const promise of this.planner.promises()) {
+      const card = cardOf(promise.from) || cardOf(promise.service);
+      card?.append(this.promiseBox(promise, card === cardOf(promise.from)));
+    }
+  }
+
+  /** @param {boolean} hasPaper The card already names the document, as what you get there. */
+  promiseBox({ service: key, step, document: id, withinDays, due, reference, ready }, hasPaper) {
+    const partner = this.planner.partnerOf(key);
+    const paper = shortName(this.planner.documentName(id));
+    const left = due ? daysUntil(due) : 0;
+    const when = !due ? `within ${withinDays} days of step ${step}`
+      : left < 0 ? `It was due on ${readableDay(due)}` : `by ${readableDay(due)}`;
+    const words = due && left < 0 ? `${partner.name} still needs the ${paper}. ${when}.` : `Then bring ${hasPaper ? "it" : `the ${paper}`} to ${partner.name} ${when}.`;
+    const box = el("div", "", { className: "owed-note" }, [
+      el("p", "", {}, [HubPage.icon("back"), el("span", words)]),
+    ]);
+    box.classList.toggle("late", left < 0);
+    if (!due) return box;
+    const calendar = el("button", "Add to calendar", { type: "button", className: "calendar" });
+    calendar.addEventListener("click", () => HubPage.download(`${reference}.ics`, calendarFile({
+      id: reference,
+      due,
+      title: `Bring the ${paper} to ${partner.name}`,
+      details: `Still owed for ${reference}. ${partner.origin}/\nA demo: the office and its rules are made up.`,
+    })));
+    box.querySelector("p > span").append(" ", calendar);
+    if (ready) {
+      const bring = el("button", `Bring it to ${partner.name}`, { type: "button", className: "bring" });
+      bring.addEventListener("click", () => this.keepPromise({ key, partner, paper, reference, ready }));
+      box.append(bring);
+    }
+    return box;
+  }
+
+  static download(name, text) {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/calendar" }));
+    el("a", "", { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   /** Move a card from its old place to where it is now, in step with GraphView's move. */
@@ -263,11 +325,10 @@ export class HubPage {
   /** The card of a service whose documents the visitor already holds. */
   doneItem(key) {
     const service = this.planner.graph.services.get(key);
-    const receipt = this.planner.receipts.findLast((item) => item.key === key);
+    const receipt = this.planner.confirmed().find((item) => item.key === key);
     const item = el("li", "", { className: "step done" }, [
-      ...this.stepHead(key, "Done", "✓"),
+      ...this.stepHead(key, receipt ? `Done · ${receipt.reference}` : "Done", "✓"),
       this.resultRow("You have", service.issues),
-      ...(receipt ? [el("p", "Reference ", { className: "note reference" }, [el("code", receipt.reference)])] : []),
     ]);
     item.dataset.step = key;
     return item;
@@ -296,7 +357,7 @@ export class HubPage {
         ]),
         this.resultRow("You get", step.issues),
         ...step.uses.filter((use) => use.substitute).map((use) => el("p", "", { className: "note" }, [
-          el("strong", `${shortName(planner.documentName(use.document))} replaces ${shortName(planner.documentName(use.askedFor))}.`), ` ${use.note}`,
+          el("strong", `${shortName(planner.documentName(use.document))} replaces ${shortName(planner.documentName(use.askedFor))}${use.owedWithinDays ? ` for ${use.owedWithinDays} days` : ""}.`), ` ${use.note}`,
         ])),
       ]),
     ]);
@@ -322,7 +383,7 @@ export class HubPage {
   /** The small panel next to the office under the pointer. With step cards below, they say it all. */
   renderGlance(key) {
     const glance = document.querySelector("#glance");
-    glance.classList.toggle("shown", Boolean(key) && !["path", "done"].includes(this.scene.mode));
+    glance.classList.toggle("shown", Boolean(key) && !LINE.includes(this.scene.mode));
     if (!glance.classList.contains("shown")) return;
     const { planner } = this;
     const service = planner.graph.services.get(key);
@@ -361,7 +422,7 @@ export class HubPage {
       el("ol", "", {}, loop.edges.map((edge) => el("li", `${planner.partnerOf(edge.from).name} wants your ${planner.documentName(edge.document)}, which comes from ${planner.partnerOf(edge.to).name}.`))),
       el("h3", "Where the loop can break"),
       loop.breaks.length
-        ? el("ul", "", {}, loop.breaks.map((item) => el("li", `${planner.partnerOf(item.service).name} accepts ${planner.documentName(item.substitute)} instead of ${planner.documentName(item.askedFor)} (${BREAK_TEXT[item.status]}).`)))
+        ? el("ul", "", {}, loop.breaks.map((item) => el("li", `${planner.partnerOf(item.service).name} accepts ${planner.documentName(item.substitute)} instead of ${planner.documentName(item.askedFor)} (${BREAK_TEXT[item.status]}). ${conditionText("", item.owedWithinDays, planner.documentName(item.askedFor))}`)))
         : el("p", "No office publishes a substitute for this loop."),
       el("h3", "Ask an office's assistant about it"),
       el("p", "", {}, loop.questions.flatMap(({ partner, text }) => {
@@ -385,6 +446,10 @@ export class HubPage {
   change(change) {
     const check = this.planner.checkChange(change);
     if (!check.ok) return check;
+    if (change.confirmed) {
+      const { key, uses, reference } = this.planner.checkReport(change.confirmed);
+      this.planner.addReceipt(key, uses, reference);
+    }
     this.planner.checklist.change(change);
     this.render();
     return { ok: true, ...this.planner.describe() };
@@ -392,23 +457,48 @@ export class HubPage {
 
   /** Confirm one step in the partner's window, then tick what it issued. */
   async confirm(step, partner, service) {
-    if (this.busy) return;
+    const result = await this.askPartner(partner, service.id, step.uses.map((use) => use.document));
+    if (!result) return;
+    // Tick only what this service publishes that it issues, whatever the reply says.
+    this.planner.addReceipt(step.service, step.uses, result.reference);
+    this.render();
+    this.say(`${partner.name} confirmed "${service.name}". Reference ${result.reference}. Your checklist is updated.`);
+  }
+
+  /** Bring a document that was still owed. The office's window decides, as for any step. */
+  async keepPromise({ key, partner, paper, reference, ready }) {
+    const result = await this.askPartner(partner, this.planner.graph.services.get(key).id, ready, reference);
+    if (!result) return;
+    this.planner.completeReceipt(reference);
+    this.render();
+    this.say(`${partner.name} has your ${paper}. Nothing is owed for ${reference} any more.`);
+    document.querySelector("#verdict").focus({ preventScroll: true }); // The pressed button is gone.
+  }
+
+  /**
+   * Open the partner's window and wait for the answer. Says why when there is none.
+   *
+   * @return {Promise<object|null>} {reference} once the partner confirmed.
+   */
+  async askPartner(partner, serviceId, documents, completes = "") {
+    if (this.busy) {
+      this.say("Another office's window is still open. Answer or close that one first.", { stay: true });
+      return null;
+    }
     this.busy = true;
     this.say(`Waiting for you in ${partner.name}'s window…`, { stay: true });
     try {
-      const result = await confirmWithPartner(partner, service.id, step.uses.map((use) => use.document));
+      const result = await confirmWithPartner(partner, serviceId, documents, completes);
       if (result?.ok !== true) {
         this.say(String(result?.reason || `${partner.name} did not confirm.`));
-        return;
+        return null;
       }
-      // Tick only what this service publishes that it issues, whatever the reply says.
-      const reference = String(result.reference).slice(0, 40);
-      this.planner.receipts.push({ key: step.service, service: service.name, partner: partner.name, reference });
-      this.planner.checklist.change({ add: service.issues });
-      this.render();
-      this.say(`${partner.name} confirmed "${service.name}". Reference ${reference}. Your checklist is updated.`);
+      return { reference: String(result.reference).slice(0, 40) };
     } catch (error) {
-      this.say(`${partner.name} did not finish: ${error.message}`);
+      this.say(/bridge closed/i.test(error.message)
+        ? `${partner.name}'s window closed without an answer, so nothing changed here.`
+        : `${partner.name} did not finish: ${error.message}`);
+      return null;
     } finally {
       this.busy = false;
     }

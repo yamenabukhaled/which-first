@@ -50,7 +50,7 @@ async function buildSite(name) {
   // 1. Copy the shared files, then the site's own, which win when names match.
   await cp(path.join(VENDOR, "runtime"), path.join(out, "runtime"), { recursive: true });
   await cp(at("packages", "requires-json", "lib"), path.join(out, "js", "requires-json"), { recursive: true });
-  for (const file of ["dom.js", "assistant-drawer.js", "assistant-setup.js"]) await cp(at("packages", "site-kit", file), path.join(out, "js", file));
+  for (const file of ["dom.js", "fonts.js", "assistant-drawer.js", "assistant-setup.js"]) await cp(at("packages", "site-kit", file), path.join(out, "js", file));
   await cp(at("packages", "site-kit", "site.js"), path.join(out, "site.js"));
   if (site.kind === "partner") await cp(at("packages", "partner-kit"), out, { recursive: true });
   await cp(at("sites", name), out, { recursive: true });
@@ -85,7 +85,7 @@ async function buildSite(name) {
   // The hub's two pages have their own words for the assistant, in site.json.
   for (const [page, { askIntro, questions } = {}] of Object.entries(site.pages || { "index.html": undefined })) {
     const own = questions ? { askIntro, askPrompts: promptButtons(questions) } : {};
-    await writeFile(path.join(out, page), fill(await read(path.join(out, page)), { ...words, ...own }));
+    await writeFile(path.join(out, page), await loadFaster(fill(await read(path.join(out, page)), { ...words, ...own }), out));
   }
   const hocon = path.join(out, `${site.network}.hocon`);
   await writeFile(hocon, fill(await read(path.join(out, "network.hocon")), words));
@@ -119,6 +119,29 @@ async function partnerEntry(name) {
 /** The assistant's example questions. */
 function promptButtons(questions) {
   return questions.map((text) => `<button type="button">${text}</button>`).join("");
+}
+
+/**
+ * Let a page show without waiting. Fonts from other sites no longer hold it back, and the
+ * browser learns about every module at once instead of finding them one import at a time.
+ */
+async function loadFaster(html, out) {
+  const entries = [...html.matchAll(/<script type="module" src="([^"]+)"/g)].map(([, src]) => src);
+  const modules = new Set();
+  const follow = async (file) => {
+    if (modules.has(file) || file.startsWith("runtime/")) return; // The assistant's runtime can wait.
+    modules.add(file);
+    // site-config.js is written later. It imports nothing.
+    const code = file === "site-config.js" ? "" : await read(path.join(out, file));
+    for (const [, target] of code.matchAll(/^import [^;]*?from "(\.[^"]+)";/gm)) {
+      await follow(path.posix.join(path.posix.dirname(file), target));
+    }
+  };
+  for (const entry of entries) await follow(entry);
+  const hints = [...modules].filter((file) => !entries.includes(file)).map((file) => `<link rel="modulepreload" href="${file}">`);
+  return html
+    .replaceAll('<link rel="stylesheet" href="https://', '<link rel="preload" as="style" data-font href="https://')
+    .replace('<script type="module"', () => [...hints, '<script type="module" src="js/fonts.js"></script>', '<script type="module"'].join("\n    "));
 }
 
 /** Replace @@name@@ parts, twice because the assistant section and rules hold some too. */
@@ -197,7 +220,7 @@ function makeManifest(site, partners) {
       module: "./site-actions.js",
       bridge: "./bridge/action-bridge.html",
       agentTools: site.kind === "hub"
-        ? ["get_plan", "update_checklist", "get_offices", "save_office", "change_rule"]
+        ? ["get_plan", "try_plan", "update_checklist", "get_offices", "save_office", "change_rule"]
         : ["get_requirements", "check_documents", "confirm_service"],
     },
   };

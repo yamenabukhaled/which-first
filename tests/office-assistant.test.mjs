@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const JS = new URL("../dist/local/which-first/js/", import.meta.url);
-const { describeOffices, officeDetails, planOffice, planRuleChange } = await import(new URL("office-assistant.js", JS));
+const { describeOffices, officeDetails, planOffice, planRuleChange, summarizeOffices } = await import(new URL("office-assistant.js", JS));
 const { EXAMPLES } = await import(new URL("examples.js", JS));
 const { explainText } = await import(new URL("file-errors.js", JS));
 
@@ -30,14 +30,15 @@ test("words become valid files that connect by name, in any alphabet", () => {
 });
 
 test("an office keeps its ids and unmentioned conditions, and says what is gone", () => {
-  const first = save([], ["Bank", service("Open an account", [{ document: "Lease", accepts_instead: [{ document: "Guarantor letter", condition: "Signed this month." }] }], ["Bank card"])]);
+  const first = save([], ["Bank", service("Open an account", [{ document: "Lease", accepts_instead: [{ document: "Guarantor letter", condition: "Signed this month.", owed_within_days: 30 }] }], ["Bank card"])]);
   const again = { office: "bank", services: [service("open an account", [{ document: "Lease", accepts_instead: [{ document: "Guarantor letter" }] }], ["Bank letter"])] };
   const plan = planOffice(first, again);
   assert.equal(plan.index, 0);
   assert.deepEqual(plan.removed, ["Bank card"]);
   assert.match(plan.text, /Signed this month/);
   assert.equal(JSON.parse(plan.text).services[0].id, JSON.parse(first[0]).services[0].id);
-  assert.match(JSON.stringify(officeDetails(plan)), /Lease, or Guarantor letter \(Signed this month\.\)/);
+  assert.match(JSON.stringify(officeDetails(plan)), /Lease, or Guarantor letter \(Signed this month\. Bring the Lease within 30 days\.\)/);
+  assert.equal(describeOffices([plan.text]).offices[0].services[0].needs[0].accepts_instead[0].must_still_bring.owed_within_days, 30);
 });
 
 test("it refuses an office without a name, a service or anything to give", () => {
@@ -72,4 +73,27 @@ test("every example can be described, broken files too", () => {
   }
   assert.ok(describeOffices(EXAMPLES.broken).offices[0].mistakes.length);
   assert.deepEqual(describeOffices([]).offices, []);
+});
+
+test("the visitor sees every rule the assistant leaves out, and is not asked about nothing", () => {
+  const letter = { document: "Letter", condition: "Signed this month.", owed_within_days: 30 };
+  const old = { office: "Bank", services: [service("Open", ["Photo", { document: "Lease", accepts_instead: [letter] }], ["Card"]), service("Renew", ["Lease", "Letter"], ["Card"], { condition: "Weekdays only." })] };
+  const first = save([], [old.office, ...old.services]);
+  const change = (open, renew = old.services[1]) => planOffice(first, { office: "Bank", services: [open, renew].filter(Boolean) });
+  assert.match(change(old.services[0]).reason, /already looks like that/);
+  assert.deepEqual(change(service("Open", ["Photo"], ["Card"])).removed, ['the need for Lease in "Open"']);
+  assert.deepEqual(change(service("Open", ["Photo", "Lease"], ["Card"])).removed, ["Letter instead of Lease"]);
+  assert.deepEqual(change(service("Open", ["Photo", { document: "Lease", accepts_instead: [{ document: "Letter", owed_within_days: 0 }] }], ["Card"])).removed, ["the deadline to bring the Lease"]);
+  assert.deepEqual(change(old.services[0], null).removed, ["Renew", 'its condition "Weekdays only."']);
+});
+
+test("a document nobody asked about does not read as one the visitor lacks", () => {
+  const texts = save([], ["Bank", service("Open", [{ document: "Lease", accepts_instead: [{ document: "Letter", owed_within_days: 30 }] }], ["Card"])]);
+  const page = describeOffices(texts, { brought: new Set(["letter"]) });
+  assert.deepEqual(page.documents_no_office_here_gives, [
+    { document: "Lease", do_people_have_it: "Nobody asked the visitor yet." },
+    { document: "Letter", do_people_have_it: "The visitor said yes." },
+  ]);
+  assert.equal(page.offices[0].services[0].needs[0].accepts_instead[0].must_still_bring.document, "Lease");
+  assert.deepEqual(summarizeOffices(texts), { offices: ["Bank"], loop_count: 0 });
 });

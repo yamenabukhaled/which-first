@@ -4,6 +4,8 @@
 // An arrow points the way a document travels: from the office that issues it to the
 // office that asks for it. That is the reverse of the engine's edges ("A needs B").
 
+import { readableDay } from "./receipts.js";
+
 export const shortName = (name) => name.replace(/\s*\(.*\)$/, ""); // "Utility bill (proof…)" -> "Utility bill"
 export const edgeKey = (edge) => `${edge.from}>${edge.to}:${edge.document}`;
 
@@ -38,7 +40,9 @@ function arrow(graph, from, to, document) {
  * @param {Planner} planner With its rules loaded.
  * @return {object} {mode, title, detail, nodes, edges, loop, broken}
  *   mode    "loop" (nobody can go first), "path" (steps to follow), "stuck" (no loop is in
- *           the way, but something is missing) or "done".
+ *           the way, but something is missing), "owed" (every document is there, but an
+ *           office still waits for one) or "done".
+ *   edges   an edge with "promise" points back to an office that made an exception.
  *   loop    in "path" mode, the picture of the loop that these documents break, or null.
  *   broken  the edgeKey() of each arrow in that loop that a substitute replaces.
  */
@@ -56,7 +60,15 @@ export function planScene(planner) {
 
   if (plan.status === "done") {
     const issuers = [...new Set(planner.goals.flatMap((goal) => graph.issuers.get(goal) || []))];
-    return scene("done", "All done", "You already have everything. Nothing left to do.", issuers.map((key) => make(key, "done", "✓")));
+    const nodes = issuers.sort((a, b) => order(a) - order(b)).map((key) => make(key, "done", "✓"));
+    const owed = planner.promises();
+    if (owed.length) {
+      const [{ document, service, due }] = owed;
+      const rest = owed.length > 1 ? `, and ${owed.length - 1} more` : "";
+      return scene("owed", "One thing left", `You have every document. ${planner.partnerOf(service).name} still needs your ${shortName(planner.documentName(document))} by ${readableDay(due)}${rest}.`, nodes, promiseArrows(planner, nodes));
+    }
+    const kept = planner.confirmed().some((receipt) => receipt.completed);
+    return scene("done", "All done", kept ? "You have everything, and nothing is owed. The loop is closed for good." : "You already have everything. Nothing left to do.", nodes);
   }
 
   if (plan.status === "blocked") {
@@ -85,9 +97,10 @@ export function planScene(planner) {
       if (issuer) edges.push(arrow(graph, issuer, step.service, use.document));
     }
   });
+  edges.push(...promiseArrows(planner, nodes));
   const swap = findSwap(plan, loops);
   const count = plan.steps.length === 1 ? "1 step" : `${plan.steps.length} steps`;
-  if (!swap) return scene("path", "Clear path", `No loop is left. ${count} to go, from left to right.`, nodes, edges);
+  if (!swap) return scene("path", "Clear path", `No loop is left. ${count} to go${plan.steps.length > 1 ? ", from left to right" : ""}.`, nodes, edges);
 
   const { loop, step, use } = swap;
   const office = planner.partnerOf(step.service).name;
@@ -98,6 +111,17 @@ export function planScene(planner) {
     loop: picture,
     broken: picture.edges.filter((edge) => edge.to === step.service && edge.document === use.askedFor).map(edgeKey),
   };
+}
+
+/** The arrows that bring an owed document back, for the offices in the picture. */
+function promiseArrows(planner, nodes) {
+  const shown = new Set(nodes.map((node) => node.id));
+  return planner.promises()
+    .filter(({ from, service }) => from !== service && shown.has(from) && shown.has(service))
+    .map(({ from, service, document, due, withinDays }) => {
+      const edge = arrow(planner.graph, from, service, document);
+      return { ...edge, promise: true, paper: edge.label, label: due ? `Owed by ${readableDay(due)}` : `Owed within ${withinDays} days` };
+    });
 }
 
 /** The plan's own step that replaces a document of a loop, with that loop. */

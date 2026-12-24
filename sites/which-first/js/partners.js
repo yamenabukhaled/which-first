@@ -34,9 +34,10 @@ export async function loadRequires(partner) {
  * Ask a partner to confirm a service, in the partner's own window, through the runtime's
  * action bridge. Call it directly from a click, or the browser blocks the window.
  *
+ * @param {string} completes The reference this completes, when the visitor brings what is still owed.
  * @return {Promise<object>} The partner's result: {ok: true, reference, issues} or a refusal.
  */
-export async function confirmWithPartner(partner, serviceId, documents) {
+export async function confirmWithPartner(partner, serviceId, documents, completes = "") {
   // The chat has already told the runtime's own copy of this module to ask for a second
   // click inside the chat. "?direct" loads a separate copy that opens the window at once.
   const { ActionBridgeClient, setActionWindowPrompt } = await import("../runtime/action-transport.js?direct");
@@ -50,7 +51,7 @@ export async function confirmWithPartner(partner, serviceId, documents) {
     await bridge.connect(true);
     return await bridge.request("execute", {
       name: "confirm_service",
-      args: { service_id: serviceId, documents },
+      args: { service_id: serviceId, documents, ...(completes && { completes }) },
       requestId: crypto.randomUUID(),
       slyData: {},
     });

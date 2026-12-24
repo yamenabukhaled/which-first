@@ -6,12 +6,15 @@
 //   edge     service A -> service B: A needs a document that B issues, so B comes first.
 //   loop     edges that lead back to where they started: nobody can go first.
 //   break    a loop edge whose document has an accepted substitute.
+//   promise  a substitute that only buys time: the document it replaced is still owed.
 
 // The exact shortest-plan search looks at sets of finished services, which doubles with
 // each service. Above this many, makePlan() returns a correct order that may be longer.
 const EXACT_SEARCH_LIMIT = 14;
 // A guard against hostile or huge input. Real paperwork has a handful of loops.
-const MAX_LOOPS = 200;
+export const MAX_LOOPS = 200;
+// Trying three documents at a time gets slow with more candidates than this.
+const MAX_FOR_TRIPLES = 40;
 
 /**
  * Combine requires.json files into one graph. Validate each file first.
@@ -81,19 +84,42 @@ export function findLoops(graph, held = []) {
     const allowed = new Set(order.slice(startIndex));
     const canReturn = reachesStart(start, outgoing, allowed);
     const path = [];
-    const onPath = new Set();
+    // Johnson's algorithm. A service that led nowhere stays closed until something on the
+    // path in front of it is free again. Without this, tangled files take hours.
+    const closed = new Set();
+    const waiting = new Map(); // Service -> the services to open again together with it.
+    const reopen = (key) => {
+      const queue = [key];
+      while (queue.length) {
+        const next = queue.pop();
+        if (!closed.delete(next)) continue;
+        queue.push(...(waiting.get(next) || []));
+        waiting.delete(next);
+      }
+    };
     const walk = (key) => {
-      onPath.add(key);
-      for (const edge of outgoing.get(key)) {
-        if (loops.length >= MAX_LOOPS) break;
-        if (edge.to === start) loops.push([...path, edge]);
-        else if (canReturn.has(edge.to) && !onPath.has(edge.to)) {
+      let found = false;
+      closed.add(key);
+      const ways = outgoing.get(key).filter((edge) => canReturn.has(edge.to));
+      for (const edge of ways) {
+        if (loops.length >= MAX_LOOPS) return true;
+        if (edge.to === start) {
+          loops.push([...path, edge]);
+          found = true;
+        } else if (!closed.has(edge.to)) {
           path.push(edge);
-          walk(edge.to);
+          found = walk(edge.to) || found;
           path.pop();
         }
       }
-      onPath.delete(key);
+      if (found) reopen(key);
+      else {
+        for (const { to } of ways) {
+          if (!waiting.has(to)) waiting.set(to, new Set());
+          waiting.get(to).add(key);
+        }
+      }
+      return found;
     };
     walk(start);
   });
@@ -129,7 +155,7 @@ function reachesStart(start, outgoing, allowed) {
  * @param {object[]} loop One loop from findLoops().
  * @param {Iterable<string>} held Document ids the visitor holds.
  * @return {object[]} One entry per edge and substitute: {service, askedFor, substitute,
- *   note, status}. Status is "held", "obtainable" (a service can issue it, starting from
+ *   note, owedWithinDays, status}. Status is "held", "obtainable" (a service can issue it, starting from
  *   what the visitor holds) or "missing".
  */
 export function findBreaks(graph, loop, held = []) {
@@ -148,6 +174,7 @@ export function findBreaks(graph, loop, held = []) {
         askedFor: edge.document,
         substitute: option.document,
         note: option.exception_notes || "",
+        owedWithinDays: option.owed_within_days || 0,
         status,
       });
     }
@@ -163,7 +190,7 @@ export function findBreaks(graph, loop, held = []) {
  * @param {string[]} goals Document ids the visitor wants to end up with.
  * @return {object} {status, steps, missingGoals, stuck, unlocks, shortest}.
  *   status    "done" (every goal is held), "clear" (steps reach every goal) or "blocked".
- *   steps     in order: {service, uses: [{askedFor, document, substitute, note}], issues}.
+ *   steps     in order: {service, uses, issues}. See coverNeeds() for uses.
  *             When blocked, the steps that are still possible toward the reachable goals.
  *   stuck     when blocked, each unreachable service with the documents it still lacks.
  *   unlocks   when blocked, the smallest sets of outside documents that would unblock it.
@@ -195,20 +222,46 @@ export function makePlan(graph, held, goals) {
  *
  * @param {object} service A service from the graph.
  * @param {Set<string>} have Document ids available now.
- * @return {object[]|null} One entry per need, or null when some need is not covered.
+ * @return {object[]|null} One entry per need: {askedFor, document, substitute, note,
+ *   owedWithinDays}. Null when some need is not covered. "owedWithinDays" is above 0 when
+ *   the document asked for must still be brought later.
  */
 export function coverNeeds(service, have) {
   const uses = [];
   for (const need of service.needs) {
     if (have.has(need.document)) {
-      uses.push({ askedFor: need.document, document: need.document, substitute: false, note: "" });
+      uses.push({ askedFor: need.document, document: need.document, substitute: false, note: "", owedWithinDays: 0 });
       continue;
     }
     const option = (need.accepts_instead || []).find((entry) => have.has(entry.document));
     if (!option) return null;
-    uses.push({ askedFor: need.document, document: option.document, substitute: true, note: option.exception_notes || "" });
+    uses.push({
+      askedFor: need.document,
+      document: option.document,
+      substitute: true,
+      note: option.exception_notes || "",
+      owedWithinDays: option.owed_within_days || 0,
+    });
   }
   return uses;
+}
+
+/**
+ * List what a plan leaves owed: each document that a substitute only stood in for.
+ *
+ * @param {object[]} steps From makePlan().
+ * @return {object[]} {service, step, document, substitute, withinDays, from}. "step" counts
+ *   from 1. "from" is the later step that issues the document, or null when no later step does.
+ */
+export function listPromises(steps) {
+  return steps.flatMap((step, index) => step.uses.filter((use) => use.owedWithinDays).map((use) => ({
+    service: step.service,
+    step: index + 1,
+    document: use.askedFor,
+    substitute: use.document,
+    withinDays: use.owedWithinDays,
+    from: steps.slice(index + 1).find((later) => later.issues.includes(use.askedFor))?.service || null,
+  })));
 }
 
 /** Keep doing every service that is ready until nothing new opens up. */
@@ -244,7 +297,7 @@ function orderSteps(graph, have, goals, reachableOrder) {
       return { service: key, uses, issues: [...service.issues] };
     });
   };
-  if (reachableOrder.length > EXACT_SEARCH_LIMIT) return { steps: toSteps(reachableOrder), shortest: false };
+  if (reachableOrder.length > EXACT_SEARCH_LIMIT) return { steps: dropUnneeded(toSteps(reachableOrder), have, goals), shortest: false };
 
   const keys = [...graph.services.keys()].filter((key) => reachableOrder.includes(key));
   let level = new Map([["", { path: [], documents: have, substitutes: 0 }]]);
@@ -271,6 +324,18 @@ function orderSteps(graph, have, goals, reachableOrder) {
     level = next;
   }
   throw new Error("A reachable goal has no plan."); // Not possible: reachableOrder reaches it.
+}
+
+/** Keep only the steps that lead to a goal, by following the documents back from the goals. */
+function dropUnneeded(steps, have, goals) {
+  const wanted = new Set(goals);
+  const issued = new Set(have);
+  const firstToIssue = steps.map((step) => step.issues.filter((id) => !issued.has(id) && issued.add(id)));
+  return steps.reduceRight((kept, step, index) => {
+    if (!firstToIssue[index].some((id) => wanted.has(id))) return kept;
+    step.uses.forEach((use) => wanted.add(use.document));
+    return [step, ...kept];
+  }, []);
 }
 
 /** Services that can never start from here, and what each one still lacks. */
@@ -301,7 +366,8 @@ function findUnlocks(graph, have, goals) {
     const { documents } = reachableFrom(graph, new Set([...have, ...extra]));
     return goals.every((goal) => documents.has(goal));
   };
-  for (let size = 1; size <= Math.min(3, outside.length); size += 1) {
+  const largest = outside.length > MAX_FOR_TRIPLES ? 2 : 3;
+  for (let size = 1; size <= Math.min(largest, outside.length); size += 1) {
     const found = combinations(outside, size).filter(works);
     if (found.length) return found;
   }

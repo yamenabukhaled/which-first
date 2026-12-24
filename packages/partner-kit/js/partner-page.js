@@ -108,7 +108,7 @@ export class PartnerPage {
 
   /** Confirm a service. The card's button and the assistant both end up here. */
   confirm(args) {
-    const result = this.desk.confirm(args.service_id, args.documents);
+    const result = this.desk.confirm(args.service_id, args.documents, args.completes);
     if (!result.ok) return result;
     this.receipts.push(result);
     this.showReceipt(result);
@@ -122,7 +122,8 @@ export class PartnerPage {
     for (const input of bring.querySelectorAll("input")) input.checked = used.has(input.value);
     bring.disabled = true;
     form.dataset.state = "confirmed";
-    status.textContent = "Done. This is a demo, so nothing was stored.";
+    const owed = result.still_owed.map((item) => `${item.name}, within ${item.within_days} days`).join("; ");
+    status.textContent = `${owed ? `Done for now. Still owed: ${owed}.` : "Done."} This is a demo, so nothing was stored.`;
     const again = el("button", "Start again", { type: "button", className: "quiet" });
     again.addEventListener("click", () => {
       form.reset();

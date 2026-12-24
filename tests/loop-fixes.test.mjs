@@ -27,7 +27,7 @@ test("a fix keeps every accepted document and every condition", () => {
   const fix = findFixes(FILES, loops[0], 1).find((item) => item.service === "palm_bank/open_account");
   const [service] = fix.office.services;
   assert.deepEqual(service.needs[1], { document: "temporary_stay_letter", accepts_instead: [{ document: "utility_bill" }] });
-  assert.match(service.exception_notes, /starter account.*Temporary stay letter: A letter from your host/);
+  assert.match(service.exception_notes, /starter account.*Temporary stay letter: A letter from your host.*Bring the Utility bill within 90 days/);
   assert.equal(fix.field, "services[0].needs[1].document");
 });
 
