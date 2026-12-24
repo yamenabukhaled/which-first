@@ -126,7 +126,7 @@ export class OfficeForm {
   }
 
   need(service, need, at, key) {
-    const or = this.button("+ or", "quiet or", () => {
+    const or = this.button("+ Accept something else", "quiet or", () => {
       or.replaceWith(this.adder(service, need, `${key}.accepts_instead`, "Also accepted", `What could replace ${this.name(need.document)}`));
       this.focus(`${key}.accepts_instead`);
     }, `Accept something else instead of ${this.name(need.document)}`);
@@ -143,14 +143,14 @@ export class OfficeForm {
 
   /** A substitute may only buy time. Then the document it replaces is owed within some days. */
   deadline(need, option, key) {
-    const input = el("input", "", { type: "number", min: 1, max: 3650, step: 1, placeholder: "–", value: option.owed_within_days ?? "", ariaLabel: `Days until ${this.name(need.document)} must still be brought. Leave empty when ${this.name(option.document)} is enough.` });
+    const input = el("input", "", { type: "number", min: 1, max: 3650, step: 1, placeholder: "never", value: option.owed_within_days ?? "", ariaLabel: `Days until ${this.name(need.document)} must still be brought. Leave empty when ${this.name(option.document)} is enough.` });
     input.dataset.field = key;
     input.addEventListener("input", () => {
       if (input.value === "") delete option.owed_within_days;
       else option.owed_within_days = Number(input.value);
       this.changed();
     });
-    return el("label", "", { className: "deadline", title: `Is ${this.name(need.document)} still needed later? Leave empty when it is not.` }, ["for", input, "days"]);
+    return el("label", "", { className: "deadline", title: `Is ${this.name(need.document)} still needed later? Leave empty when it is not.` }, ["Original due in", input, el("span", "days")]);
   }
 
   name(id) {

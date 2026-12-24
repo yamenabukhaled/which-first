@@ -638,6 +638,14 @@ try {
     assert.deepEqual(await tabs(), ["Swimming Club", "Sports Doctor"]);
     await hub.click(`[...document.querySelectorAll(".fixes form")].at(-1).querySelector("button")`);
     await hub.until(title("Loop removed"));
+    // A document that may come later: something else is accepted now, and the original has a deadline.
+    await hub.click(button("+ Accept something else", "document.querySelector('.office-form')"));
+    await hub.send("Input.insertText", { text: "Signed form" });
+    await hub.click(field("services[0].name"));
+    const deadlines = `[...document.querySelectorAll(".office-form .deadline input")]`;
+    await hub.click(`${deadlines}.at(-1)`);
+    await hub.send("Input.insertText", { text: "60" });
+    await hub.until(`localStorage.getItem("which-first.offices.v1").includes("signed_form") && /owed_within_days\\W+60/.test(localStorage.getItem("which-first.offices.v1"))`, "the substitute and its deadline to be saved");
     await hub.click(`document.querySelector("#clear")`);
     await hub.until(`${title("Ready")} && localStorage.getItem("which-first.offices.v1") === null`);
     assert.equal(toPartners().length, contacted + 1);

@@ -448,10 +448,12 @@ summary { cursor: pointer; font-weight: 500; }
 .office-form .flow li span { position: relative; padding-right: 22px; }
 .cross { position: absolute; top: 2px; right: 3px; width: 24px; height: 24px; padding: 0; border-radius: 7px; background: none; color: inherit; font-size: 1rem; line-height: 1; opacity: 0.6; }
 .flow li span .cross { top: -2px; right: -4px; }
-.office-form .deadline { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; color: var(--ink-3); font-size: 0.8rem; font-weight: 400; }
-.office-form .deadline input { width: 46px; height: 22px; padding: 0 4px; border-radius: 6px; font-size: 0.8rem; text-align: center; appearance: textfield; }
+.office-form .deadline { display: flex; align-items: center; gap: 6px; margin: 3px 0 2px; white-space: nowrap; color: var(--ink-3); font-size: 0.8rem; font-weight: 400; }
+.office-form .deadline input { width: 56px; height: 22px; padding: 0 4px; border-radius: 6px; font-size: 0.8rem; text-align: center; appearance: textfield; }
 .office-form .deadline input::-webkit-inner-spin-button { display: none; }
-.office-form button.or { padding: 0 6px; margin: 1px 0 0 6px; border-radius: 6px; font-size: 0.8rem; }
+.office-form .flow .deadline span { padding: 0; }
+.office-form .deadline :placeholder-shown + span { visibility: hidden; } /* "never", not "never days". */
+.office-form button.or { display: block; padding: 1px 6px; margin: 2px 0 0 -6px; border-radius: 6px; font-size: 0.8rem; }
 .adder { display: flex; gap: 6px; margin-top: 6px; }
 .flow li .adder { margin: 6px -22px 4px 0; }
 .adder button { flex: none; padding: 0 12px; font-size: 0.85rem; }
