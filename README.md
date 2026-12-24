@@ -99,7 +99,7 @@ sites/<name>/              what is unique to a site: site.json (words), requires
 sites/which-first/         the hub's page, planner, graph, validator page and agent network
 packages/requires-json/    the reusable part: schema, validator, loop-finder, command line tool
 packages/partner-kit/      the page, actions, bridge and agent network the 3 partners share
-packages/site-kit/         styles, assistant section and prompt rules all 4 sites share
+packages/site-kit/         styles, assistant section, 404 page and prompt rules all 4 sites share
 vendor/agentify-website/   the challenge's browser runtime and tools, copied unchanged
 scripts/                   build, serve, conformance
 dist/<env>/<name>/         build output: one self-contained static folder per site

@@ -25,3 +25,7 @@ button:hover { filter: brightness(1.08); }
 button:disabled { opacity: 0.6; cursor: default; }
 .tag { display: inline-block; border: 1px solid currentColor; border-radius: 4px; padding: 0 6px; font-size: 0.8rem; }
 @media (max-width: 760px) { main { padding: 16px; } }
+/* 404.html. These rules name .missing so that they win over each theme's own main. */
+.missing main { display: grid; align-content: center; justify-items: start; gap: 16px; max-width: 560px; min-height: 100vh; margin: 0 auto; padding: 24px; pointer-events: auto; }
+.missing main > * { margin: 0; }
+.missing h1 { font-size: 2.4rem; }

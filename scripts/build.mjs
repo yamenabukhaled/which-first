@@ -51,7 +51,7 @@ async function buildSite(name) {
   await cp(path.join(VENDOR, "runtime"), path.join(out, "runtime"), { recursive: true });
   await cp(at("packages", "requires-json", "lib"), path.join(out, "js", "requires-json"), { recursive: true });
   for (const file of ["dom.js", "fonts.js", "assistant-drawer.js", "assistant-setup.js"]) await cp(at("packages", "site-kit", file), path.join(out, "js", file));
-  await cp(at("packages", "site-kit", "site.js"), path.join(out, "site.js"));
+  for (const file of ["site.js", "404.html"]) await cp(at("packages", "site-kit", file), path.join(out, file));
   if (site.kind === "partner") await cp(at("packages", "partner-kit"), out, { recursive: true });
   await cp(at("sites", name), out, { recursive: true });
   if (site.kind === "hub") {
@@ -87,6 +87,7 @@ async function buildSite(name) {
     const own = questions ? { askIntro, askPrompts: promptButtons(questions) } : {};
     await writeFile(path.join(out, page), await loadFaster(fill(await read(path.join(out, page)), { ...words, ...own }), out));
   }
+  await writeFile(path.join(out, "404.html"), await loadFaster(fill(await read(path.join(out, "404.html")), words), out));
   const hocon = path.join(out, `${site.network}.hocon`);
   await writeFile(hocon, fill(await read(path.join(out, "network.hocon")), words));
   await writeFile(path.join(out, "styles.css"), await styles(site, out));
@@ -139,9 +140,11 @@ async function loadFaster(html, out) {
   };
   for (const entry of entries) await follow(entry);
   const hints = [...modules].filter((file) => !entries.includes(file)).map((file) => `<link rel="modulepreload" href="${file}">`);
+  // The 404 page has no other script, so it names fonts.js itself.
+  if (!entries.includes("js/fonts.js")) hints.push('<script type="module" src="js/fonts.js"></script>');
   return html
     .replaceAll('<link rel="stylesheet" href="https://', '<link rel="preload" as="style" data-font href="https://')
-    .replace('<script type="module"', () => [...hints, '<script type="module" src="js/fonts.js"></script>', '<script type="module"'].join("\n    "));
+    .replace('<script type="module"', () => [...hints, '<script type="module"'].join("\n    "));
 }
 
 /** Replace @@name@@ parts, twice because the assistant section and rules hold some too. */

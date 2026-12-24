@@ -97,6 +97,17 @@ test("pages never wait for another site's fonts, and every preloaded module exis
   }
 });
 
+test("each site has its own 404 page, whose links work at any address", async () => {
+  for (const name of Object.keys(origins)) {
+    const html = await readText(`${name}/404.html`);
+    assert.match(html, /<base href="\/">/);
+    assert.doesNotMatch(html, /@@|rel="stylesheet" href="https:/);
+    const files = [...html.matchAll(/(?:src|href)="([\w/.-]+\.(?:js|css|svg))"/g)].map(([, file]) => file);
+    assert.ok(files.length >= 4, name);
+    for (const file of files) await readText(`${name}/${file}`);
+  }
+});
+
 test("only the hub's exact origin may open a partner's confirmation window", async () => {
   for (const name of PARTNERS) {
     const { CONFIRM_CALLERS } = await import(new URL(`${name}/site-config.js`, DIST));

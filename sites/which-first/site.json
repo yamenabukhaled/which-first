@@ -4,6 +4,10 @@
   "network": "which_first",
   "frontAgent": "which_first_guide",
   "primary": "#111113",
+  "fonts": [
+    "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap",
+    "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+  ],
   "description": "Ask which paperwork to do first, why you are stuck, and what each office accepts instead.",
   "sampleQueries": [
     "What should I do first?",

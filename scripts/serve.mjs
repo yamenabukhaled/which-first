@@ -50,6 +50,11 @@ async function serveSite(name, origin) {
     } catch (error) {
       status = error instanceof URIError ? 400 : 404;
     }
+    // Static hosts answer a missing address with the site's own 404 page.
+    if (status === 404) {
+      body = await readFile(path.join(folder, "404.html")).catch(() => undefined);
+      if (body) headers["Content-Type"] = TYPES[".html"];
+    }
     response.writeHead(status, headers);
     response.end(request.method === "HEAD" ? undefined : body ?? http.STATUS_CODES[status]);
   });
