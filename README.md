@@ -4,34 +4,24 @@ The bank wants a utility bill. The utility wants a signed lease. The landlord wa
 account. **Which First?** finds the loop, finds the one exception that breaks it, and gives
 you the order to do things in.
 
+**Try it live: [which-first.pages.dev](https://which-first.pages.dev)**. Nothing to install, and no AI key needed.
+
 Four independent open agentic websites work together. Every company, document and rule here
 is made up. Nothing is legal, visa or financial advice.
 
-| Site | Local address | Its job |
-| --- | --- | --- |
-| Which First? (hub) | http://127.0.0.1:8080/ | Keeps your checklist in your browser, finds loops, works out the order |
-| Palm Bank | http://localhost:8081/ | Opens an account |
-| BrightGrid Utilities | http://localhost:8082/ | Starts electricity and water |
-| Harbour Lettings | http://localhost:8083/ | Reserves a home, signs the lease |
+| Live site | Its job |
+| --- | --- |
+| [Which First?](https://which-first.pages.dev) (hub) | Keeps your checklist in your browser, finds loops, works out the order |
+| [Palm Bank](https://which-first-palm-bank.pages.dev) | Opens an account |
+| [BrightGrid Utilities](https://which-first-brightgrid.pages.dev) | Starts electricity and water |
+| [Harbour Lettings](https://which-first-harbour.pages.dev) | Reserves a home, signs the lease |
 
 There is no backend, database or package to install. Everything runs in the browser. The sites load
 their fonts from Fontshare and Google Fonts, and fall back to system fonts without them.
 
-## Run it
+## Try it
 
-You need [Node.js](https://nodejs.org/) 22 or newer. From this folder:
-
-```shell
-npm run build
-npm start
-```
-
-Open http://127.0.0.1:8080/ and keep the terminal open. Use exactly that address: the hub is
-on `127.0.0.1` and the partners are on `localhost` on purpose. On a local computer the agent
-runtime copies a saved AI key into a cookie, and cookies ignore ports, so sharing one host
-name would send your key to the partner sites.
-
-Try this, with no AI key:
+On the [live site](https://which-first.pages.dev), with no AI key:
 
 1. Press **Load rules from 3 independent sites**.
 2. Press **Just arrived**. The graph shows the loop, and the page says what would help.
@@ -64,8 +54,25 @@ On the planner, ask "Why am I going in circles?" or "Ask Palm Bank what it accep
 bill." The hub asks you before it contacts a partner. The partner's agents then run in your
 browser, on your key; the partner never receives the key.
 
-For local tests use a key with a low spending limit. Afterwards select **Delete setup** and
+Use a key with a low spending limit. Afterwards select **Delete setup** and
 close the tab.
+
+## Run it on your own computer
+
+You need [Node.js](https://nodejs.org/) 22 or newer. From this folder:
+
+```shell
+npm run build
+npm start
+```
+
+Open http://127.0.0.1:8080/ and keep the terminal open. Use exactly that address: the hub is
+on `127.0.0.1` and the partners are on `localhost` on purpose. On a local computer the agent
+runtime copies a saved AI key into a cookie, and cookies ignore ports, so sharing one host
+name would send your key to the partner sites.
+
+The partners run at `localhost:8081` (Palm Bank), `localhost:8082` (BrightGrid) and `localhost:8083`
+(Harbour Lettings).
 
 ## Check it
 
@@ -153,9 +160,7 @@ npm run check-requires -- sites/palm-bank/requires.json sites/brightgrid/require
 
 ## Put it online
 
-Live now: [Which First?](https://which-first.pages.dev), [Palm Bank](https://which-first-palm-bank.pages.dev),
-[BrightGrid](https://which-first-brightgrid.pages.dev) and [Harbour Lettings](https://which-first-harbour.pages.dev).
-To put up your own copy:
+The live sites are on Cloudflare Pages. To put up your own copy:
 
 1. Choose four https addresses, one per site, and put them under `production` in
    `sites.config.json`. The build refuses shared or placeholder addresses.
