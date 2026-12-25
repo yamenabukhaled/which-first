@@ -22,12 +22,12 @@
         <a href="./">Planner</a>
         <a href="validator.html" aria-current="page">Validator</a>
       </nav>
-      <button id="assistant-open" class="pill-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="assistant-drawer"><span class="status-dot" aria-hidden="true"></span>Ask AI Assistant</button>
+      <span class="assistant-spot"><button id="assistant-open" class="pill-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="assistant-drawer"><span class="status-dot" aria-hidden="true"></span>Ask AI Assistant</button></span>
     </header>
     <main>
       <div class="tool-head">
         <h1>Find the loop between any offices</h1>
-        <p>Describe each office, or open its <code>requires.json</code>. See where people get stuck, and what would let them through.</p>
+        <p>Add the offices people must visit. This page finds where they get stuck, and what would let them through.</p>
       </div>
 
       <div class="tool">
@@ -82,9 +82,9 @@
             <div id="verdict" class="verdict" role="status" tabindex="-1"><strong id="result-title"></strong> <span id="result-detail"></span></div>
             <div id="start" class="start">
               <ol>
-                <li><strong>Add an office people have to visit.</strong> What must they bring, and what do they leave with?</li>
-                <li><strong>Follow the paperwork.</strong> This page asks where each document comes from, until it finds a loop or an order that works.</li>
-                <li><strong>Open the loop.</strong> Try a rule change, then copy a summary to send to the office.</li>
+                <li><strong>Add an office</strong> What people bring, and what they leave with.</li>
+                <li><strong>Follow the paperwork</strong> Say where each document comes from.</li>
+                <li><strong>Open the loop</strong> Try a rule change, and send it to the office.</li>
               </ol>
               <button type="button" data-example="loop">Show me an example</button>
             </div>
@@ -106,7 +106,9 @@
         </div>
       </div>
 
-      <div class="docs">
+      <details class="reference">
+        <summary>Publish your own <code>requires.json</code></summary>
+        <div class="docs">
         <section class="card fields-card" aria-labelledby="fields-heading">
           <h2 id="fields-heading">What each field means</h2>
           <table>
@@ -128,15 +130,15 @@
         <section class="card" aria-labelledby="publish-heading">
           <h2 id="publish-heading">Publish it</h2>
           <p>Serve the file as <code>/requires.json</code> on your own site, with the header <code>Access-Control-Allow-Origin: *</code>, so other sites can read it with the visitor's permission.</p>
-          <h2>Find loops</h2>
-          <p>Add every office people have to visit, in the form or as files. Loops between them are shown as a graph, with the rule changes that would open them. Offices connect only when they use the same id for the same document.</p>
+          <p>Offices connect only when they use the same id for the same document.</p>
         </section>
-      </div>
+        </div>
+      </details>
     </main>
     <button id="see-result" class="see-result" type="button"><strong></strong> See the result</button>
     <footer class="site-footer">
-      The example organizations and their rules are made up.
-      <button type="button" class="quiet origins" popovertarget="origins">3 independent origins <span aria-hidden="true">↗</span></button>
+      The examples are made up.
+      <button type="button" class="quiet origins" popovertarget="origins">Rules from 3 independent sites <span aria-hidden="true">↗</span></button>
       <ul id="origins" class="origins-list" popover aria-label="The offices' own websites">@@originLinks@@</ul>
     </footer>
     <div id="assistant-scrim" class="scrim"></div>

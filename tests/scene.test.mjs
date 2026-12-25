@@ -64,7 +64,21 @@ test("finished offices stay in the order they were confirmed", () => {
   const scene = hold(["photo_id", "job_offer_letter", "provisional_offer_letter", "utility_bill"]);
   planner.receipts = [];
   assert.deepEqual(offices(scene), ["Harbour Lettings", "BrightGrid Utilities", "Palm Bank", "Harbour Lettings"]);
-  assert.deepEqual(scene.nodes.map((node) => node.badge), ["✓", "✓", "1", "2"]);
+  assert.deepEqual(scene.nodes.map((node) => node.badge), ["✓", "✓", "3", "4"]);
+});
+
+test("a step keeps its number when an earlier one is confirmed", () => {
+  hold(PRESETS[3].documents);
+  const numbers = () => planner.describe().plan.steps.map((step) => [step.service_id, step.number]);
+  const planned = numbers();
+  while (planner.plan().steps.length) {
+    assert.deepEqual(numbers(), planned.slice(-planner.plan().steps.length));
+    assert.deepEqual(planScene(planner).nodes.filter((node) => node.state !== "done").map((node) => Number(node.badge)), numbers().map(([, number]) => number));
+    const [step] = planner.plan().steps;
+    planner.addReceipt(step.service, step.uses, `REF-${step.service.length}`);
+    if (planner.plan().steps.length === 3) assert.match(planText(planner), /1\. Harbour Lettings: Reserve a home \(done\)[^]*2\. BrightGrid Utilities[^]*within 30 days of step 2\./);
+  }
+  planner.forgetReceipts();
 });
 
 test("an exception leaves a promise until the office gets the document", () => {

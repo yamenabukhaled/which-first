@@ -9,10 +9,13 @@ import { readableDay } from "./receipts.js";
  */
 export function planText(planner) {
   const name = (id) => shortName(planner.documentName(id));
+  const title = (key) => `${planner.partnerOf(key).name}: ${planner.graph.services.get(key).name}`;
+  const before = planner.stepsBefore();
+  const done = planner.finished().slice(0, before).flatMap((key, index) => [`${index + 1}. ${title(key)} (done)`, ""]);
   const steps = planner.plan().steps.flatMap((step, index) => {
     const partner = planner.partnerOf(step.service);
     return [
-      `${index + 1}. ${partner.name}: ${planner.graph.services.get(step.service).name}`,
+      `${before + index + 1}. ${title(step.service)}`,
       `   Bring: ${step.uses.map((use) => name(use.document)).join(", ") || "nothing"}`,
       ...step.uses.filter((use) => use.substitute).map((use) => (
         `   ${name(use.document)} replaces ${name(use.askedFor)}. ${conditionText(use.note, use.owedWithinDays, name(use.askedFor))}`.trimEnd()
@@ -27,7 +30,7 @@ export function planText(planner) {
     return `- Bring the ${name(promise.document)} to ${planner.partnerOf(promise.service).name} ${when}.`;
   });
   return [
-    ...(steps.length ? ["My paperwork, in the order that works:", "", ...steps] : []),
+    ...(steps.length ? ["My paperwork, in the order that works:", "", ...done, ...steps] : []),
     ...(promises.length ? ["Still owed, because an office made an exception:", ...promises, ""] : []),
     "Made with Which First? A demo: the offices and rules are made up.",
   ].join("\n");

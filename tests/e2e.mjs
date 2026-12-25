@@ -117,6 +117,7 @@ class Tab {
 }
 
 // The assistant is in the page from the start, in a drawer that starts closed.
+const mood = (tab) => tab.run(`document.querySelector("#mascot").dataset.mood`);
 const DRAWER_CLOSED = `(() => { const d = document.querySelector("#assistant-drawer"); return d.inert && getComputedStyle(d).visibility === "hidden" && !!d.querySelector("#ns-input") && document.querySelector("#assistant-open").getAttribute("aria-expanded") === "false"; })()`;
 const DRAWER_OPEN = `(() => { const d = document.querySelector("#assistant-drawer"); return !d.inert && d.checkVisibility({ visibilityProperty: true }) && !d.getAnimations().length && Math.round(d.getBoundingClientRect().right) <= innerWidth; })()`;
 const press = async (tab, key) => { for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key }); };
@@ -234,6 +235,8 @@ async function checkMoves(tab) {
   })()`);
   const settled = () => tab.until(`document.querySelector("#graph").dataset.phase === "path" && !document.querySelector("#graph .edge.broken")`);
   const go = async (find, wait = 900) => {
+    // The dock shows only what is ticked, until the visitor asks for the rest.
+    if (find.includes("#doc-")) await tab.click(`document.querySelector("#edit-documents")`);
     await tab.run("window.phases = []; window.lowest = 0");
     await tab.click(find);
     await sleep(wait);
@@ -309,11 +312,13 @@ try {
   if (part === "planner") {
     assert.equal(await hub.run(DRAWER_CLOSED), true, "The assistant's drawer is not closed at the start.");
     const wide = await hub.run(`document.querySelector("main").offsetWidth`);
+    assert.equal(await mood(hub), "sleeping", "The mascot is awake before the drawer opens.");
     await openDrawer(hub);
     assert.equal(await hub.run(`document.querySelector("main").offsetWidth`), wide, "The open drawer squeezes the page.");
     // Everything about keys is closed until the visitor asks for it, or for an answer.
     const shown = (selector) => hub.run(`document.querySelector(${JSON.stringify(selector)}).checkVisibility({ contentVisibilityAuto: true })`);
     assert.equal(await shown("#ns-key"), false, "The settings are open at the start.");
+    await hub.until(`document.querySelector("#mascot").dataset.mood === "calm"`, "the mascot to say hello and stay awake");
     await hub.click(`document.querySelector("#prompts button")`);
     await hub.until(`document.activeElement.id === "ns-key"`, "an example question to lead to the key field");
     assert.equal(await hub.run(`document.querySelector("#ns-input").value`), "What should I do first?");
@@ -369,6 +374,7 @@ try {
       assert.equal(new Set(labels).size, nodes, "Two offices in the picture look the same.");
       if (nodes === 4) await checkPointer(hub);
     }
+    assert.equal(await hub.run(`[...document.querySelectorAll(".chip")].filter((chip) => chip.checkVisibility()).length`), 1, "The closed dock shows more than what is ticked.");
     console.log("ok  four presets: one loop, and three breaks at three offices");
     await checkMoves(hub);
     console.log("ok  one unlocked plan turns straight into another; only a real loop plays the break");
@@ -378,6 +384,7 @@ try {
     await hub.click(`document.querySelector("#doc-photo_id")`);
     await hub.click(`document.querySelector("#doc-temporary_stay_letter")`);
 
+    assert.equal(await hub.run(`[...document.querySelectorAll("#steps .confirm")].map((item) => item.disabled).join()`), "false,true,true", "Only the next step can be confirmed.");
     await hub.click(button("Confirm at Palm Bank"));
     let popup = await partnerWindow(port, BANK);
     assert.match(await popup.run("document.body.innerText"), /Temporary stay letter\s+Instead of Utility bill/);
@@ -386,7 +393,10 @@ try {
     assert.equal(await hub.run(`document.querySelector("#doc-bank_account_confirmation").checked`), false);
     console.log("ok  cancelling in the partner's window changes nothing");
 
+    const numbers = `[...document.querySelectorAll("#steps .step-number")].map((item) => item.textContent).join()`;
+    const expected = ["1,2,3", "✓,2,3", "✓,✓,3"]; // A step keeps its number.
     for (const [name, origin] of [["Palm Bank", BANK], ["Harbour Lettings", origins["harbour-lettings"]], ["BrightGrid Utilities", origins.brightgrid]]) {
+      await hub.until(`${numbers} === "${expected.shift()}"`, "the same step numbers");
       await hub.click(button(`Confirm at ${name}`));
       popup = await partnerWindow(port, origin);
       await popup.click(button(`Confirm at ${name}`));
@@ -446,6 +456,7 @@ try {
     await hub.run(`document.querySelector("#ns-input").value = "Please open the bank account for me."`);
     await hub.click(`document.querySelector("#ns-send")`);
     await hub.until(`!!document.querySelector(".ns-consent-actions")`, "the consent card");
+    assert.equal(await mood(hub), "asking", "The mascot does not show that the assistant waits for an answer.");
     assert.equal(toPartners().length, before, "The partner was contacted while the consent card was open.");
     await hub.click(button("Allow"));
     await hub.click(button("Open Palm Bank"));
@@ -453,6 +464,7 @@ try {
     await popup.click(button("Confirm at Palm Bank"));
     await hub.click(button("Update the checklist"));
     await hub.until(`document.querySelector("#ns-msgs").innerText.includes("All finished. PB-")`, "the final answer with the bank's reference");
+    await hub.until(`document.querySelector("#mascot").dataset.mood === "calm"`, "the mascot to be calm again");
     assert.equal(await hub.run(`document.querySelector("#doc-bank_account_confirmation").checked`), true);
     assert.match(await hub.run(`document.querySelector(".owed-note").textContent`), /to Palm Bank by \d+ \w+ \d{4}/, "The assistant's confirmation left no promise.");
     console.log("ok  guide -> exception desk -> Palm Bank's agent -> its window -> checklist");

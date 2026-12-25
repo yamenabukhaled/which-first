@@ -55,6 +55,10 @@ body:has(#assistant-status[data-state="ready"]) .status-dot { background: #3ddc9
 @supports (bottom: anchor(top)) { .origins-list { position-anchor: --origins; bottom: calc(anchor(top) + 6px); left: anchor(center); } }
 .origins-list:popover-open { opacity: 1; transform: none; }
 @starting-style { .origins-list:popover-open { opacity: 0; transform: translateY(4px) scale(0.98); } }
+.origins-list li { display: flex; }
+.origins-list a:first-child { flex: 1; }
+.origins-list .rules { color: var(--ink-3) !important; }
+.origins-again { padding: 3px 8px; font-size: inherit; }
 .origins-list a { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding: 7px 10px; border-radius: 9px; color: var(--ink); font-weight: 500; text-decoration: none; }
 .origins-list a span { color: var(--ink-3); font: 0.78rem var(--mono); }
 @media (hover: hover) and (pointer: fine) { .origins-list a:hover { background: rgb(17 17 19 / 5%); } }
@@ -105,21 +109,17 @@ body:has(#assistant-status[data-state="ready"]) .status-dot { background: #3ddc9
 .segments .segment:not(:disabled):hover { background: none; color: var(--ink); }
 .thumb { position: absolute; top: 0; left: 0; height: calc(100% - 6px); border-radius: 10px; background: #fff; box-shadow: var(--lift-1); opacity: 0; transition: transform 260ms var(--ease-out), width 260ms var(--ease-out), opacity 160ms ease; }
 .thumb.shown { opacity: 1; }
-.rules-read { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--ink-3); font-size: 0.87rem; }
-#read-sources { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; }
-#read-sources a { position: relative; display: block; border-radius: 6px; }
-#read-sources img { display: block; }
-/* The tooltip waits a moment, so it does not flash when the pointer only passes by. */
-[data-tip]::after { content: attr(data-tip); position: absolute; z-index: 5; top: calc(100% + 8px); left: 50%; padding: 5px 9px; border-radius: 8px; background: var(--ink); color: #fff; font: 0.72rem/1.4 var(--mono); white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-50%, -3px) scale(0.97); transform-origin: top; transition: opacity 125ms ease, transform 125ms var(--ease-out); }
-[data-tip]:is(:hover, :focus-visible)::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 180ms; }
-
-.dock { display: flex; gap: 22px; padding: 12px 18px; border-radius: var(--radius); background: #fff; box-shadow: var(--lift-2); }
-.dock { position: relative; }
-/* Next to the first row of ticks. In a narrower window, below them. */
-.kept-here { position: absolute; top: 17px; right: 18px; display: flex; align-items: center; gap: 5px; margin: 0; color: var(--ink-3); font-size: 0.8rem; }
+.dock { position: relative; display: flex; gap: 22px; padding: 12px 18px; border-radius: var(--radius); background: #fff; box-shadow: var(--lift-2); }
+.kept-here { position: absolute; bottom: 17px; right: 18px; display: flex; align-items: center; gap: 5px; margin: 0; color: var(--ink-3); font-size: 0.8rem; }
 .kept-here svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .dock h2 { flex: none; align-self: center; margin: 0; font-size: 1rem; line-height: 1.2; }
+#edit-documents { flex: none; align-self: start; margin-left: auto; padding: 5px 11px; font-size: 0.87rem; }
 #checklist { display: grid; gap: 8px; min-width: 0; }
+/* Closed, it shows only what the visitor has. */
+.dock:not(.open) :is(.chip:not(:has(:checked)), legend, .kept-here) { display: none; }
+.dock:not(.open) #checklist { display: flex; flex-wrap: wrap; gap: 6px; }
+.dock:not(.open) :is(fieldset, .chips) { display: contents; }
+.dock:not(.open):not(:has(.chip :checked)) #checklist::before { content: "Nothing ticked yet"; align-self: center; color: var(--ink-3); font-size: 0.9rem; }
 .dock fieldset { display: flex; align-items: center; gap: 12px; margin: 0; min-width: 0; }
 .dock legend { float: left; flex: none; width: 88px; color: var(--ink-3); font-size: 0.82rem; font-weight: 500; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -136,20 +136,17 @@ body:has(#assistant-status[data-state="ready"]) .status-dot { background: #3ddc9
 @media (hover: hover) and (pointer: fine) { .chip:not(:has(:checked)):hover { background: rgb(17 17 19 / 9%); color: var(--ink); } }
 
 .plan { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.stage { position: relative; padding: 16px 0 12px; border-radius: 20px; background: #fff radial-gradient(rgb(17 17 19 / 11%) 1px, transparent 1.2px) center / 20px 20px; box-shadow: var(--lift-2); }
-.verdict { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.stage { position: relative; padding: 16px 0 12px; border-radius: 20px; background: #fff; box-shadow: var(--lift-2); }
+/* One headline, and one sentence below it. */
+.verdict { display: grid; justify-items: start; gap: 3px; }
 .stage .verdict { padding: 0 20px; min-height: 30px; transition: opacity 200ms ease; }
 .verdict:focus { outline: none; }
-.verdict strong { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px 4px 10px; border-radius: 99px; background: var(--go-soft); color: var(--go); font-size: 0.88rem; font-weight: 700; white-space: nowrap; box-shadow: inset 0 0 0 1px rgb(11 122 83 / 18%); }
-.verdict strong::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.verdict[data-mode="loop"] strong { background: var(--stop-soft); color: var(--stop); box-shadow: inset 0 0 0 1px rgb(200 30 58 / 18%); }
-.verdict[data-mode="owed"] strong { background: var(--owed-soft); color: var(--owed); box-shadow: inset 0 0 0 1px rgb(138 82 0 / 20%); }
-.verdict[data-mode="stuck"] strong { background: #f1f1ef; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); }
+.verdict strong { display: flex; align-items: center; gap: 9px; color: var(--go); font-size: 1.3rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
+.verdict strong::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.verdict[data-mode="loop"] strong { color: var(--stop); }
+.verdict[data-mode="owed"] strong { color: var(--owed); }
+.verdict[data-mode="stuck"] strong { color: var(--ink); }
 .verdict > span { color: var(--ink-2); }
-/* On the dots, words need the plain surface behind them. */
-.stage .verdict > span, .legend { padding: 1px 7px; border-radius: 6px; background: #fff; }
-.legend { position: absolute; right: 16px; top: 20px; margin: 0; color: var(--ink-3); font-size: 0.8rem; }
-
 /* The headline keeps clear of the button in the corner. */
 .stage:has(> .copy-plan:not([hidden])) .verdict { padding-right: 116px; }
 .copy-plan { position: absolute; z-index: 1; right: 14px; top: 14px; padding: 5px 11px; background: #fff; font-size: 0.85rem; }
@@ -185,7 +182,9 @@ body:has(#assistant-status[data-state="ready"]) .status-dot { background: #3ddc9
 .edge.waiting .line { stroke: rgb(200 30 58 / 38%); }
 .edge.waiting .pulse { stroke: var(--stop); }
 .edge.flowing .line { stroke: rgb(11 122 83 / 34%); }
-.edge.flowing .pulse { stroke: var(--go); }
+.edge.flowing .pulse { display: none; } /* Only a loop keeps moving: it is the problem. */
+/* The cards below have the numbers. */
+.graph[data-mode="path"]:has(~ .glance) .node:is(.next, .later) .badge { display: none; }
 .edge .head { stroke: none; }
 .edge:is(.waiting, .broken) .head { fill: var(--stop); }
 .edge.flowing .head { fill: var(--go); }
@@ -218,37 +217,39 @@ body:has(#assistant-status[data-state="ready"]) .status-dot { background: #3ddc9
 
 /* The step cards, one under each office of the line. The 12px gap is COLUMN_GAP in graph-view.js. */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr)); gap: 12px; }
-.step { display: flex; flex-direction: column; padding: 14px 16px; border-radius: var(--radius); background: #fff; box-shadow: var(--lift-2); font-size: 0.9rem; line-height: 1.42; transition: opacity 260ms ease, transform 420ms var(--ease-out), box-shadow 160ms ease; }
+.step { display: flex; flex-direction: column; padding: 18px 20px; border-radius: var(--radius); background: #fff; box-shadow: var(--lift-2); font-size: 0.9rem; line-height: 1.42; transition: opacity 260ms ease, transform 420ms var(--ease-out), box-shadow 160ms ease; }
 .step p { margin: 0; }
-.step-top { display: flex; justify-content: space-between; align-items: center; min-height: 20px; }
-.step-number { color: var(--ink-3); font: 500 0.75rem var(--mono); font-variant-numeric: tabular-nums; }
-.step-state { padding: 1px 8px; border-radius: 99px; background: var(--go-soft); color: var(--go); font-size: 0.75rem; font-weight: 700; }
-.step h3 { margin: 3px 0 2px; font-size: 1.1rem; font-weight: 700; }
-.step-partner { display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-weight: 500; }
+.step h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 1.12rem; font-weight: 700; line-height: 1.25; }
+.step-number { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgb(17 17 19 / 7%); color: var(--ink-2); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.step:is(.next, .done) .step-number { background: var(--go); color: #fff; }
+.step .step-partner { display: flex; align-items: center; gap: 7px; margin: 5px 0 0 34px; color: var(--ink-3); font-weight: 500; }
 .step-label { margin-top: 7px !important; color: var(--ink-3); font-size: 0.78rem; font-weight: 500; }
-/* What you bring, then what it unlocks, at the same height on every card. */
-.exchange { display: grid; gap: 8px; margin: 12px 0; }
-.step > .exchange:last-child { margin-bottom: 0; }
-.step :is(.brings, .result) { display: flex; gap: 8px; }
-.step .brings { color: var(--ink-3); }
-.brings .earned { color: var(--go); font-weight: 500; }
-.step .result { padding: 7px 11px 7px 9px; border-radius: 10px; background: var(--go-soft); color: var(--go); font-weight: 700; }
-.step.done .result { margin-top: 14px; background: #fff; box-shadow: inset 0 0 0 1px rgb(11 122 83 / 14%); }
+/* Two rows, in line with the title: what you bring, and what you get for it. */
+.exchange { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 14px; margin: 14px 0; padding-left: 34px; font-size: 0.95rem; }
+.exchange dt { color: var(--ink-3); }
+.exchange dd { margin: 0; font-weight: 500; }
+.exchange dd span { display: block; }
+.exchange .result { color: var(--go); font-weight: 700; }
 .step svg { flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.result svg { stroke-width: 1.8; }
-.step .note { display: block; font-size: 0.79rem; font-weight: 400; line-height: 1.38; }
+.step .note { color: var(--ink-3); font-size: 0.82rem; line-height: 1.38; }
+.small-print { margin: -4px 0 14px 34px; color: var(--ink-3); font-size: 0.85rem; }
+.small-print summary { width: max-content; max-width: 100%; text-decoration: underline; text-decoration-color: rgb(17 17 19 / 22%); text-underline-offset: 3px; list-style: none; }
+.small-print summary::-webkit-details-marker { display: none; }
+.small-print p { margin-top: 5px; color: var(--ink-2); }
 /* What is still owed, on the card of the office that issues it. */
 .owed-note { margin-top: auto; padding: 8px 11px 8px 9px; border-radius: 10px; background: var(--owed-soft); color: var(--owed); font-size: 0.84rem; font-weight: 500; line-height: 1.38; }
-.step > :not(.exchange) + .owed-note, .step > .owed-note + .owed-note { margin-top: 10px; }
+.step > .owed-note + .owed-note { margin-top: 10px; }
 .owed-note p { display: flex; gap: 8px; }
 .owed-note.late { background: var(--stop-soft); color: var(--stop); }
 .owed-note .calendar { padding: 0; border-radius: 4px; background: none; color: inherit; font-size: inherit; text-decoration: underline; text-decoration-color: rgb(138 82 0 / 40%); text-underline-offset: 3px; }
 .owed-note .bring { width: 100%; margin-top: 8px; padding: 8px 12px; background: var(--owed); font-size: 0.88rem; }
 .step.next { box-shadow: 0 0 0 1.5px var(--go), 0 1px 2px rgb(17 17 19 / 4%), 0 12px 28px -12px rgb(11 122 83 / 38%); }
-.step.next .step-number, .step.done .step-number { color: var(--go); }
-.step.done { background: linear-gradient(var(--go-soft), #fff 80%); }
 .step .confirm { margin-top: auto; padding: 10px 8px; background: var(--go); box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 1px 2px rgb(11 122 83 / 40%); }
-.step .confirm + .note { margin-top: 7px; text-align: center; }
+.step .confirm:disabled { background: rgb(17 17 19 / 6%); box-shadow: none; color: var(--ink-3); opacity: 1; }
+/* A finished step says so where its button was. */
+.step .step-confirmed { margin-top: auto; padding: 10px 8px; border-radius: 10px; background: var(--go-soft); color: var(--go); font-weight: 600; text-align: center; }
+.step .owed-note + :is(.confirm, .step-confirmed) { margin-top: 10px; }
+.step :is(.confirm, .step-confirmed) + .note { margin-top: 7px; text-align: center; }
 .step.linked { transform: translateY(-2px); box-shadow: 0 0 0 1.5px rgb(17 17 19 / 45%), 0 14px 28px -12px rgb(17 17 19 / 22%); }
 .step:is(.next, .done).linked { box-shadow: 0 0 0 2px var(--go), 0 16px 32px -12px rgb(11 122 83 / 44%); }
 @media (hover: hover) and (pointer: fine) { .step .confirm:not(:disabled):hover { background: #086544; } }
@@ -279,7 +280,7 @@ body:has(#assistant-status[data-state="ready"]) .status-dot { background: #3ddc9
 
 summary { cursor: pointer; font-weight: 500; }
 .workspace:not([hidden]) ~ .loop-details { margin-top: 14px; }
-.loop-details { margin: 6px 0 14px; padding: 12px 18px; border-radius: var(--radius); background: rgb(17 17 19 / 3.5%); font-size: 0.92rem; }
+.loop-details { margin: 6px 0 14px; padding: 4px 6px; color: var(--ink-2); font-size: 0.92rem; }
 .loop-details h3 { margin: 14px 0 4px; font-size: 1rem; }
 .loop-details :is(ol, ul) { margin: 8px 0; }
 
@@ -295,8 +296,9 @@ summary { cursor: pointer; font-weight: 500; }
 .icon-button path { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 @media (hover: hover) and (pointer: fine) { .icon-button:not(:disabled):hover { background: rgb(17 17 19 / 10%); color: var(--ink); } }
 .assistant { margin: 0; }
-.assistant h2 { margin: 3px 48px 6px 0; font-size: 1.25rem; }
-.assistant > p { margin: 0 0 12px; color: var(--ink-2); font-size: 0.92rem; line-height: 1.45; text-wrap: pretty; }
+.assistant-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+.assistant h2 { margin: 3px 48px 4px 0; font-size: 1.25rem; }
+.assistant-head p { margin: 0; color: var(--ink-2); font-size: 0.92rem; line-height: 1.45; text-wrap: pretty; }
 #assistant-status { font-weight: 500; color: var(--ink); }
 /* Without a key, the setup row below says this better. Screen readers still hear it. */
 #assistant-status[data-state="needs-key"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -307,6 +309,100 @@ summary { cursor: pointer; font-weight: 500; }
 .prompts button { padding: 7px 13px; border-radius: 99px; background: rgb(17 17 19 / 5%); color: var(--ink); font-size: 0.87rem; text-align: left; }
 @media (hover: hover) and (pointer: fine) { .prompts button:not(:disabled):hover { background: rgb(17 17 19 / 9%); } }
 .assistant:has(.ns-msg.user) .prompts { display: none; }
+
+/* ---- The assistant's mascot: a sheet of paper on two feet. js/mascot.js sets data-mood from
+   what the chat is doing. It has eyes and no mouth, so its feelings show in how it moves: short,
+   quick moves with pauses between them. The color is a manila folder, paler than the amber of "owed". */
+.mascot { flex: none; align-self: flex-start; overflow: visible; --skin: #f6cf83; --shade: #dba452; --face: #2b2015; }
+.mascot * { transform-box: fill-box; transform-origin: center; }
+.m-skin { fill: var(--skin); }
+.m-fold, .m-feet, .m-arm { fill: var(--shade); }
+.mascot :is(.m-body, .m-feet rect, .m-arm) { transform-origin: 50% 100%; }
+.m-body, .m-face { transition: transform 160ms var(--ease-out); }
+.m-open { fill: var(--face); }
+.m-shut, .m-glad, .m-wince { fill: none; stroke: var(--face); stroke-width: 3; stroke-linecap: square; stroke-linejoin: miter; }
+.m-zzz { fill: none; stroke: var(--ink-3); stroke-width: 1.6; stroke-linecap: square; }
+/* One pair of eyes at a time. */
+.m-eyes, .m-zzz { display: none; }
+.mascot:is([data-mood="peek"], [data-mood="hello"], [data-mood="waking"], [data-mood="drowsy"], [data-mood="calm"], [data-mood="reading"], [data-mood="thinking"], [data-mood="asking"]) .m-open,
+.mascot[data-mood="sleeping"] :is(.m-shut, .m-zzz),
+.mascot:is([data-mood="pleased"], [data-mood="happy"]) .m-glad,
+.mascot[data-mood="worried"] .m-wince { display: inline; }
+/* Where it looks and how it stands. Asleep, it sits down on its feet. */
+.mascot:is([data-mood="drowsy"], [data-mood="sleeping"]) .m-body { transform: translateY(6px); }
+.mascot[data-mood="drowsy"] .m-open rect { transform: scaleY(0.5); }
+.mascot[data-mood="reading"] .m-face { transform: translateY(7px); }
+.mascot[data-mood="thinking"] .m-face { transform: translate(-1px, -5px); }
+.mascot[data-mood="asking"] .m-body { transform: translateY(-1px) rotate(-8deg); }
+.mascot[data-mood="worried"] .m-body { transform: translateY(4px); }
+/* Once, soon after the page opens, it looks out from behind the header's button. */
+.assistant-spot { position: relative; isolation: isolate; display: inline-flex; }
+.assistant-spot .mascot { position: absolute; z-index: -1; left: 6px; top: calc(50% - 25px); width: 44px; height: 44px; pointer-events: none; animation: m-peek 4s ease-in-out both; }
+.assistant-spot .m-arm { animation: m-peek-wave 4s ease-in-out; }
+.assistant-spot .m-face { animation: m-peek-look 4s ease-in-out; }
+/* Apart from that, it moves only while the drawer is open. */
+.assistant-open .mascot[data-mood="sleeping"] .m-body { animation: m-snooze 4s ease-in-out infinite; }
+.assistant-open .mascot[data-mood="sleeping"] .m-zzz path { animation: m-doze 4s ease-in-out infinite backwards; }
+/* Falling asleep ends exactly where being asleep starts. */
+.assistant-open .mascot[data-mood="drowsy"] .m-body { animation: m-sink 4s ease-in-out forwards; }
+.assistant-open .mascot[data-mood="drowsy"] .m-open rect { animation: m-droop 4s ease-in-out forwards; }
+.assistant-open .mascot[data-mood="sleeping"] .m-zzz path + path { animation-delay: 600ms; }
+.assistant-open .mascot[data-mood="waking"] .m-body { animation: m-stretch 1s ease-in-out; }
+.assistant-open .mascot[data-mood="waking"] .m-open rect { animation: m-rouse 1s ease-in-out; }
+.assistant-open .mascot[data-mood="hello"] .m-body { animation: m-hello 1.8s ease-in-out; }
+.assistant-open .mascot[data-mood="hello"] .m-arm { animation: m-wave 1.8s ease-in-out; }
+.assistant-open .mascot[data-mood="calm"] .m-face { animation: m-glance 6s var(--ease-out) infinite; }
+.assistant-open .mascot[data-mood="calm"] .m-body { animation: m-idle 6s ease-in-out infinite; }
+.assistant-open .mascot[data-mood="reading"] .m-face { animation: m-read 1.8s steps(1) infinite; }
+.assistant-open .mascot:is([data-mood="calm"], [data-mood="asking"]) .m-open { animation: m-blink 4.3s steps(1) infinite; }
+.assistant-open .mascot[data-mood="thinking"] .m-face { animation: m-ponder 2.8s var(--ease-out) infinite; }
+.assistant-open .mascot[data-mood="thinking"] .m-feet rect + rect { animation: m-tap 700ms ease-out infinite; }
+.assistant-open .mascot[data-mood="pleased"] .m-body { animation: m-dip 360ms var(--ease-out); }
+/* One bounce that fades out. --pose is where js/mascot.js found it. The feet leave the ground with the body. */
+.assistant-open .mascot[data-mood="happy"] .m-body { animation: m-hop 1.4s; }
+.assistant-open .mascot[data-mood="happy"] .m-feet { animation: m-hop-feet 1.4s; }
+.assistant-open .mascot[data-mood="happy"] .m-face { animation: m-settle 200ms ease-out; }
+.assistant-open .mascot[data-mood="happy"] .m-glad { animation: m-beam 1.4s ease-out; }
+.assistant-open .mascot[data-mood="worried"] .m-face { animation: m-shake 360ms linear; }
+@keyframes m-snooze { 0%, 100% { transform: translateY(6px); } 50% { transform: translateY(6px) scaleY(0.88); } }
+@keyframes m-doze { 0%, 100% { opacity: 0; transform: translateY(4px); } 50% { opacity: 1; transform: none; } }
+@keyframes m-sink { 0% { transform: none; } 34% { transform: translateY(2.5px); } 44% { transform: translateY(1px); } 74% { transform: translateY(5px); } 100% { transform: translateY(6px); } }
+@keyframes m-droop { 0% { transform: none; } 30% { transform: translateY(1px) scaleY(0.45); } 44% { transform: scaleY(0.8); } 72% { transform: translateY(2px) scaleY(0.35); } 80% { transform: translateY(1.5px) scaleY(0.5); } 100% { transform: translateY(2.5px) scale(2.2, 0.3); } }
+@keyframes m-stretch { 0% { transform: var(--pose, translateY(6px)); } 25% { transform: translateY(6px) scale(1.03, 0.9); } 62% { transform: translateY(-2px) scale(0.98, 1.05); } 100% { transform: none; } }
+@keyframes m-rouse { 0%, 15% { transform: translateY(2.5px) scale(2.2, 0.3); } 42% { transform: translateY(1px) scaleY(0.5); } 55% { transform: translateY(1.5px) scaleY(0.25); } 78%, 100% { transform: none; } }
+@keyframes m-peek { 0%, 100% { transform: none; } 12%, 26% { transform: translateX(-27px) rotate(-5deg); } 38%, 80% { transform: translateX(-44px) rotate(-3deg); } 86% { transform: translateX(-46px); } }
+@keyframes m-peek-look { 0%, 34%, 82%, 100% { transform: none; } 14%, 26% { transform: translateX(-3px); } }
+@keyframes m-peek-wave { 0%, 38%, 78%, 100% { transform: none; } 45%, 57%, 69% { transform: translateX(-3px) rotate(-62deg); } 51%, 63% { transform: translateX(-3px) rotate(-24deg); } }
+@keyframes m-hello { 0% { transform: translateY(6px); } 18% { transform: translateY(-2px); } 28% { transform: none; } 42%, 80% { transform: rotate(3deg); } 100% { transform: none; } }
+@keyframes m-wave { 0%, 14%, 100% { transform: none; } 28%, 56%, 82% { transform: translateX(-3px) rotate(-62deg); } 42%, 70% { transform: translateX(-3px) rotate(-24deg); } }
+@keyframes m-glance { 0%, 18%, 58%, 100% { transform: none; } 21%, 36% { transform: translateX(-6px); } 40%, 55% { transform: translateX(6px); } }
+@keyframes m-idle { 0%, 20%, 40%, 60%, 100% { transform: none; } 10%, 30%, 50% { transform: scaleY(0.94); } 70%, 82% { transform: rotate(-7deg); } 76%, 88% { transform: rotate(7deg); } 93% { transform: none; } }
+@keyframes m-read { 0% { transform: translate(-5px, 7px); } 25% { transform: translate(-1px, 7px); } 50% { transform: translate(3px, 7px); } 75% { transform: translate(6px, 7px); } }
+@keyframes m-blink { 0%, 97%, 100% { transform: none; } 94% { transform: scaleY(0.15); } }
+@keyframes m-ponder { 0%, 42%, 100% { transform: translate(-1px, -5px); } 50%, 92% { transform: translate(-8px, -5px); } }
+@keyframes m-tap { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-4px); } }
+@keyframes m-dip { 45% { transform: translateY(5px); } }
+/* Up slows down (ease-out) and down speeds up (ease-in), like anything that jumps. */
+@keyframes m-hop {
+  0% { transform: var(--pose, none); animation-timing-function: ease-in-out; }
+  12% { transform: translateY(0) scale(1.05, 0.88); animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1); }
+  28% { transform: translateY(-10px) scale(0.98, 1.03); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4); }
+  43% { transform: translateY(0) scale(1.04, 0.91); animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1); }
+  56% { transform: translateY(-5.5px) scale(0.99, 1.02); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4); }
+  68% { transform: translateY(0) scale(1.025, 0.95); animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1); }
+  78% { transform: translateY(-2px) scale(1, 1); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4); }
+  88% { transform: translateY(0) scale(1.01, 0.98); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+@keyframes m-hop-feet {
+  0%, 12%, 43%, 68%, 88%, 100% { transform: none; animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1); }
+  28% { transform: translateY(-10px); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4); }
+  56% { transform: translateY(-5.5px); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4); }
+  78% { transform: translateY(-2px); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4); }
+}
+@keyframes m-settle { from { transform: var(--pose, none); } }
+@keyframes m-beam { 0%, 100% { transform: scaleY(0.2); } 10%, 93% { transform: none; } }
+@keyframes m-shake { 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
 
 #agent-app { --ns-fg: var(--ink); --ns-border: rgb(17 17 19 / 12%); --ns-msgbg: #f4f4f2; --ns-muted: var(--ink-3); --ns-panelbg: #fafaf9; --ns-radius: 14px; }
 .drawer #agent-app { display: flex; flex-direction: column; gap: 10px; }
@@ -572,6 +668,8 @@ button.error-text { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 7px
 .spec-card:not(:has([data-copied="false"])) .copy-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .copy-status { display: block; padding: 0 20px 14px; font-size: 0.85rem; }
 
+.reference { margin-bottom: 14px; padding: 4px 6px; color: var(--ink-2); font-size: 0.92rem; }
+.reference .docs { margin-top: 12px; color: var(--ink); }
 .docs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .docs table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .docs :is(th, td) { text-align: left; vertical-align: top; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); }
@@ -602,16 +700,13 @@ button.error-text { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 7px
   .workspace { gap: 10px; }
   .plan { gap: 10px; }
   .dock { padding-block: 8px; }
-  .kept-here { top: 13px; }
+  .kept-here { bottom: 13px; }
   #checklist { gap: 6px; }
   .stage { padding: 11px 0 2px; }
   .graph { margin-top: -5px; }
-  .legend { top: 16px; }
-  .step { padding: 11px 14px; }
-  .exchange { gap: 6px; margin-block: 8px; }
+  .step { padding: 14px 16px; }
+  .exchange { margin-block: 10px; }
   .privacy { padding-top: 10px; }
-  /* A card with conditions is the tallest. Its button already names the office. */
-  .step:has(.exchange .note, .owed-note) .confirm + .note { display: none; }
   .owed-note { padding-block: 6px; }
 }
 @media (max-height: 800px) and (min-width: 901px) {
@@ -619,7 +714,6 @@ button.error-text { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 7px
   .motif { zoom: 0.84; }
 }
 @media (max-width: 1180px) {
-  .rules-read > span, .legend { display: none; }
   .dock { flex-wrap: wrap; row-gap: 8px; }
   #checklist { flex: 1 1 0; }
   .kept-here { position: static; flex-basis: 100%; }
@@ -632,6 +726,7 @@ button.error-text { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 7px
   .segments { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .dock { flex-flow: column; gap: 10px; }
   #checklist, .kept-here { flex: none; }
+  #edit-documents { margin: 0 0 0 -11px; }
   .dock h2 { align-self: start; width: auto; }
   /* The drawing becomes a plain list of the offices. */
   .motif { width: 100%; max-width: 420px; height: auto; }
@@ -639,6 +734,8 @@ button.error-text { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 7px
   .sources { display: grid; gap: 10px; }
   .sources li { position: static; width: auto; }
 }
+/* The picture names the office right above its card, so there the card does not repeat it. */
+@media (min-width: 761px) { .under-line .step-partner { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); } }
 @media (max-width: 760px) {
   /* The cards stack here, so a line above them would not match. */
   .steps { grid-template-columns: 1fr; }

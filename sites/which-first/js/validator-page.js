@@ -109,14 +109,14 @@ function check() {
   const empty = !entries.length;
   find("#example-tag").hidden = !isExample || empty;
   find("#start").hidden = !empty;
-  find("#download").hidden = empty;
+  for (const id of ["#download", "#clear"]) find(id).hidden = empty;
   document.body.dataset.result = empty ? "empty" : "shown";
   result = checkFiles(entries.map((entry) => entry.text));
   tabs.mark(new Map(entries.map((entry, index) => [entry.id, result.files[index]])));
   showEditor();
   save();
   if (empty) {
-    verdict("stuck", "Ready", "Three steps, and no account.");
+    verdict("stuck", "Ready", "Start with one office. No account needed.");
     return;
   }
 

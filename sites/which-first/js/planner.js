@@ -65,6 +65,24 @@ export class Planner {
   }
 
   /**
+   * The services whose documents the visitor already has, in the order they were confirmed.
+   * Those that no office confirmed here come first.
+   */
+  finished() {
+    const order = (key) => this.receipts.findIndex((receipt) => receipt.key === key);
+    return [...this.graph.services.values()].filter((service) => service.issues.every((id) => this.checklist.held.has(id)))
+      .map((service) => service.key).sort((a, b) => order(a) - order(b));
+  }
+
+  /**
+   * How many finished steps stand before the plan's first one. Counting them too lets every
+   * step keep its number when an earlier one is confirmed.
+   */
+  stepsBefore() {
+    return this.plan().status === "clear" ? this.finished().length : 0;
+  }
+
+  /**
    * Remember a confirmation and tick what the service publishes that it issues.
    *
    * @param {string} key The service.
@@ -95,7 +113,7 @@ export class Planner {
    * for the steps of the plan.
    *
    * @return {object[]} {service, step, document, withinDays, due, reference, from, ready}.
-   *   step   the plan's step that leaves it owed, or 0 for a confirmed service.
+   *   step   the number of the step that leaves it owed, or 0 for a confirmed service.
    *   due, reference  for a confirmed service, else "".
    *   from   the service that issues the document, or null when none of the three does.
    *   ready  what to hand over now to complete it, or null while the visitor cannot.
@@ -109,7 +127,8 @@ export class Planner {
       const ready = uses && !uses.some((use) => use.owedWithinDays) ? uses.map((use) => use.document) : null;
       return owed.map(({ document, due }) => ({ service: key, step: 0, document, withinDays: 0, due, reference, from: issuer(document), ready }));
     });
-    const planned = listPromises(steps).map(({ service, step, document, withinDays, from }) => ({ service, step, document, withinDays, due: "", reference: "", from, ready: null }));
+    const before = this.stepsBefore();
+    const planned = listPromises(steps).map(({ service, step, document, withinDays, from }) => ({ service, step: before + step, document, withinDays, due: "", reference: "", from, ready: null }));
     return [...dated, ...planned];
   }
 
@@ -221,11 +240,12 @@ export class Planner {
     return `${this.graph.services.get(key).name} (${this.partnerOf(key).name})`;
   }
 
-  describePlan(plan) {
+  /** @param {number} before How many finished steps come first. A what-if starts at 1. */
+  describePlan(plan, before = 0) {
     return {
       status: plan.status,
       steps: plan.steps.map((step, index) => ({
-        number: index + 1,
+        number: before + index + 1,
         service_id: this.graph.services.get(step.service).id,
         service: this.serviceName(step.service),
         hand_over: step.uses.map((use) => ({
@@ -262,7 +282,7 @@ export class Planner {
         ...(onWord.includes(id) && { note: "The visitor says so. No office confirmed it here." }),
       })),
       goals: this.goals.map(name),
-      plan: this.describePlan(this.plan()),
+      plan: this.describePlan(this.plan(), this.stepsBefore()),
       // An exception with a deadline is a promise. The visitor is not finished before these are kept.
       still_owed: this.promises().map((promise) => ({
         document: name(promise.document),

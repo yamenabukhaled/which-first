@@ -55,8 +55,7 @@ export function planScene(planner) {
   const loops = planner.loops();
   // In the order they were confirmed. Offices never confirmed here (order -1) come first.
   const order = (key) => planner.receipts.findIndex((receipt) => receipt.key === key);
-  const finished = [...graph.services.values()].filter((service) => service.issues.every((id) => held.has(id)))
-    .map((service) => service.key).sort((a, b) => order(a) - order(b));
+  const finished = planner.finished();
 
   if (plan.status === "done") {
     const issuers = [...new Set(planner.goals.flatMap((goal) => graph.issuers.get(goal) || []))];
@@ -77,7 +76,7 @@ export function planScene(planner) {
     if (live) {
       const offices = new Set(live.edges.map((edge) => graph.services.get(edge.from).organization.id)).size;
       const picture = loopPicture(graph, live.edges, logoOf);
-      return scene("loop", "Circular loop detected", `Still blocked: ${offices} offices are each waiting for another one, so none can go first.`, picture.nodes, picture.edges);
+      return scene("loop", "Circular loop detected", `Still blocked: ${offices} offices are each waiting for another one.`, picture.nodes, picture.edges);
     }
     const waiting = new Set(plan.missingGoals.flatMap((goal) => graph.issuers.get(goal) || []));
     const stuck = plan.stuck.filter((entry) => waiting.has(entry.service)).map((entry) => make(entry.service, "stuck", "?"));
@@ -87,7 +86,7 @@ export function planScene(planner) {
   // "clear": finished offices first, then the planner's steps in the planner's order.
   const nodes = [
     ...finished.map((key) => make(key, "done", "✓")),
-    ...plan.steps.map((step, index) => make(step.service, index === 0 ? "next" : "later", String(index + 1))),
+    ...plan.steps.map((step, index) => make(step.service, index === 0 ? "next" : "later", String(planner.stepsBefore() + index + 1))),
   ];
   const edges = [];
   plan.steps.forEach((step, index) => {
@@ -100,7 +99,7 @@ export function planScene(planner) {
   edges.push(...promiseArrows(planner, nodes));
   const swap = findSwap(plan, loops);
   const count = plan.steps.length === 1 ? "1 step" : `${plan.steps.length} steps`;
-  if (!swap) return scene("path", "Clear path", `No loop is left. ${count} to go${plan.steps.length > 1 ? ", from left to right" : ""}.`, nodes, edges);
+  if (!swap) return scene("path", "Clear path", `No loop is left. ${count} to go.`, nodes, edges);
 
   const { loop, step, use } = swap;
   const office = planner.partnerOf(step.service).name;
@@ -137,5 +136,7 @@ function findSwap(plan, loops) {
 }
 
 function scene(mode, title, detail, nodes, edges = []) {
+  // The step cards name each service, so under an office it is needed only to tell two visits apart.
+  for (const item of nodes) item.caption = nodes.some((other) => other !== item && other.title === item.title) ? item.subtitle : "";
   return { mode, title, detail, nodes, edges, loop: null, broken: [] };
 }

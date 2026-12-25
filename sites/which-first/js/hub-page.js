@@ -14,8 +14,6 @@ import { conditionText } from "./requires-json/conditions.js";
 const MESSAGE_TIME = 9000;
 const LINE = ["path", "owed", "done"]; // The pictures with one step card under each office.
 const ICONS = {
-  paper: "M4 2.5h5l3 3v8H4zM9 2.5v3h3",
-  arrow: "M3 8h10M9 4l4 4-4 4",
   back: "M13 12V8.5a3 3 0 0 0-3-3H3M6 2.5l-3 3 3 3",
 };
 const BREAK_TEXT = { held: "you have it", obtainable: "you can get it", missing: "you don't have it" };
@@ -44,18 +42,13 @@ export class HubPage {
         ]),
       ]);
     }));
-    document.querySelector("#read-sources").replaceChildren(...partners.map((partner) => {
-      const link = el("a", "", { href: `${partner.origin}/requires.json`, target: "_blank", rel: "noopener" }, [
-        el("img", "", { src: partner.logo, alt: partner.name, width: 22, height: 22 }),
-      ]);
-      link.dataset.tip = `${new URL(partner.origin).host}/requires.json`;
-      return el("li", "", {}, [link]);
-    }));
     for (const id of ["#load", "#reload"]) document.querySelector(id).addEventListener("click", () => this.load());
     document.querySelector("#reset").addEventListener("click", () => {
       this.planner.forgetReceipts();
       this.usePreset(this.presets[0]);
+      document.querySelector("#presets .segment").focus(); // Reset is gone until there is something to reset.
     });
+    document.querySelector("#edit-documents").addEventListener("click", () => this.editDocuments(!document.querySelector(".dock").classList.contains("open")));
     const copy = document.querySelector("#copy-plan");
     copy.addEventListener("click", async () => {
       const copied = await navigator.clipboard.writeText(planText(this.planner)).then(() => true, () => false);
@@ -88,6 +81,7 @@ export class HubPage {
     for (const id of ["#workspace", "#loop-details"]) document.querySelector(id).hidden = failed;
     // The privacy points help people decide to press the button. After that they are clutter.
     for (const id of ["#gate", "#privacy"]) document.querySelector(id).hidden = !failed;
+    document.querySelector("#reload").hidden = failed;
     if (failed) {
       document.querySelector("#load").textContent = "Try again";
       document.querySelector("#load").focus();
@@ -155,12 +149,13 @@ export class HubPage {
       thumb.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px)`;
     }
     this.activePreset = active;
-    document.querySelector("#reset").disabled = active === buttons[0] && !this.planner.receipts.length;
+    document.querySelector("#reset").hidden = active === buttons[0] && !this.planner.receipts.length;
   }
 
   /** Replace the ticks with a preset's. */
   usePreset(preset) {
     this.planner.checklist.change(this.planner.changeTo(preset.documents));
+    this.editDocuments(false);
     this.say("");
     this.render();
   }
@@ -170,7 +165,10 @@ export class HubPage {
     const chip = (id) => {
       const name = this.planner.documentName(id);
       const input = el("input", "", { type: "checkbox", id: `doc-${id}` });
-      input.addEventListener("change", () => this.change(input.checked ? { add: [id] } : { remove: [id] }));
+      input.addEventListener("change", () => {
+        this.editDocuments(true); // An unticked one would vanish from the short list.
+        this.change(input.checked ? { add: [id] } : { remove: [id] });
+      });
       return el("label", "", { className: "chip", title: name }, [input, el("span", "", { className: "check" }), el("span", shortName(name))]);
     };
     const ids = [...graph.documents.keys()];
@@ -179,6 +177,14 @@ export class HubPage {
       group("You bring", ids.filter((id) => !graph.issuers.has(id))),
       group("Offices issue", ids.filter((id) => graph.issuers.has(id))),
     );
+  }
+
+  /** Show every document to tick, or only the ones the visitor has. */
+  editDocuments(open) {
+    document.querySelector(".dock").classList.toggle("open", open);
+    const button = document.querySelector("#edit-documents");
+    button.setAttribute("aria-expanded", String(open));
+    button.textContent = open ? "Close" : "Add or remove";
   }
 
   renderChecklist() {
@@ -192,7 +198,6 @@ export class HubPage {
     document.querySelector("#verdict").dataset.mode = scene.mode;
     document.querySelector("#graph-status").textContent = scene.title;
     document.querySelector("#plan-status").textContent = scene.detail;
-    document.querySelector("#legend").hidden = scene.mode !== "loop";
     document.querySelector("#copy-plan").hidden = !["path", "owed"].includes(scene.mode);
 
     // One card under each node of the line, in the same order. Without a line, only the
@@ -201,13 +206,15 @@ export class HubPage {
     // Where each card is now, even in the middle of a move.
     const places = new Map(afresh ? [] : [...steps.children].map((card) => [card.dataset.step, card.getBoundingClientRect()]));
     const doneNodes = LINE.includes(scene.mode) ? scene.nodes.filter((node) => node.state === "done") : [];
+    const before = this.planner.stepsBefore();
     steps.replaceChildren(
       ...doneNodes.map((node) => this.doneItem(node.id)),
-      ...plan.steps.map((step, index) => this.stepItem(step, index)),
+      ...plan.steps.map((step, index) => this.stepItem(step, before + index + 1, index === 0)),
     );
     this.renderPromises(steps);
     steps.style.setProperty("--columns", Math.max(1, steps.children.length));
     steps.hidden = !steps.children.length;
+    steps.classList.toggle("under-line", LINE.includes(scene.mode)); // The picture names each card's office.
     // New cards rise in. The others slide to their new place together with their office above.
     for (const card of steps.children) {
       const from = places.get(card.dataset.step);
@@ -219,15 +226,17 @@ export class HubPage {
     blocked.hidden = plan.status !== "blocked";
     blocked.dataset.mode = scene.mode;
     const names = (ids) => ids.map((id) => this.planner.documentName(id)).join(" + ");
+    // What every way out needs is said once, in the question.
+    const common = plan.unlocks.length > 1 ? plan.unlocks[0].filter((id) => plan.unlocks.every((set) => set.length > 1 && set.includes(id))) : [];
     blocked.replaceChildren(
       el("div", "", {}, [
-        el("h3", plan.unlocks.length ? "Any one of these gets you out" : "No way out with these rules"),
+        el("h3", plan.unlocks.length ? `Do you have ${common.length ? `your ${names(common)} and ` : ""}one of these?` : "No way out with these rules"),
         el("p", plan.unlocks.length
-          ? "An office accepts it as an exception. Do you have one?"
+          ? "One is enough. An office accepts it as an exception."
           : "We found no small set of documents that would unblock this. Ask the offices about an exception."),
       ]),
       el("div", "", { className: "unlocks" }, plan.unlocks.map((set) => {
-        const button = el("button", names(set), { type: "button", className: "unlock" });
+        const button = el("button", names(set.filter((id) => !common.includes(id))), { type: "button", className: "unlock" });
         button.addEventListener("click", () => {
           this.change({ add: set });
           document.querySelector("#verdict").focus(); // This button is gone now.
@@ -245,7 +254,8 @@ export class HubPage {
     const cardOf = (key) => key && steps.querySelector(`[data-step="${key}"]`);
     for (const promise of this.planner.promises()) {
       const card = cardOf(promise.from) || cardOf(promise.service);
-      card?.append(this.promiseBox(promise, card === cardOf(promise.from)));
+      // Above the button, so that the buttons of all cards stand in one line.
+      card?.insertBefore(this.promiseBox(promise, card === cardOf(promise.from)), card.querySelector(".confirm, .step-confirmed"));
     }
   }
 
@@ -292,24 +302,29 @@ export class HubPage {
     card.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: MOVE_TIME, easing: "cubic-bezier(0.65, 0, 0.35, 1)" });
   }
 
-  /** The top of a step card: number, state, service and office. */
-  stepHead(key, number, state) {
+  /** The top of a step card: its number, the service and the office. */
+  stepHead(key, number) {
     const partner = this.planner.partnerOf(key);
     return [
-      el("p", "", { className: "step-top" }, [el("span", number, { className: "step-number" }), ...(state ? [el("span", state, { className: "step-state" })] : [])]),
-      el("h3", this.planner.graph.services.get(key).name),
+      el("h3", "", {}, [el("span", number, { className: "step-number" }), this.planner.graph.services.get(key).name]),
       el("p", "", { className: "step-partner" }, [el("img", "", { src: partner.logo, alt: "", width: 18, height: 18 }), partner.name]),
     ];
   }
 
-  /** The tinted row with the documents a step gives. Its words are read out, not shown. */
-  resultRow(words, ids) {
-    return el("p", "", { className: "result" }, [
-      HubPage.icon("arrow"),
-      el("span", "", {}, [
-        el("span", `${words}: `, { className: "visually-hidden" }),
-        ids.map((id) => shortName(this.planner.documentName(id))).join(" + "),
-      ]),
+  /** What goes in and what comes out: rows of a word and its documents, one on each line. */
+  exchange(rows) {
+    return el("dl", "", { className: "exchange" }, Object.entries(rows).flatMap(([word, ids]) => [
+      el("dt", word),
+      el("dd", "", { className: word === "Bring" ? "" : "result" }, ids.map((id) => el("span", shortName(this.planner.documentName(id))))),
+    ]));
+  }
+
+  /** The small print of a substitute. The headline already says that it is accepted. */
+  smallPrint({ document: id, askedFor, owedWithinDays, note }) {
+    const name = (item) => shortName(this.planner.documentName(item));
+    return el("details", "", { className: "small-print" }, [
+      el("summary", `About the ${name(id)}`),
+      el("p", `${note} It replaces the ${name(askedFor)}${owedWithinDays ? ` for ${owedWithinDays} days` : ""}.`.trim()),
     ]);
   }
 
@@ -327,49 +342,33 @@ export class HubPage {
     const service = this.planner.graph.services.get(key);
     const receipt = this.planner.confirmed().find((item) => item.key === key);
     const item = el("li", "", { className: "step done" }, [
-      ...this.stepHead(key, receipt ? `Done · ${receipt.reference}` : "Done", "✓"),
-      this.resultRow("You have", service.issues),
+      ...this.stepHead(key, "✓"),
+      this.exchange({ "You have": service.issues }),
+      ...(receipt ? [
+        el("p", "✓ Confirmed", { className: "step-confirmed" }),
+        el("p", `Reference ${receipt.reference}`, { className: "note" }),
+      ] : []),
     ]);
     item.dataset.step = key;
     return item;
   }
 
-  stepItem(step, index) {
+  stepItem(step, number, isNext) {
     const { planner } = this;
     const service = planner.graph.services.get(step.service);
     const partner = planner.partnerOf(step.service);
-    const isNext = index === 0;
-    // Marked in green: papers that an earlier step gave you. They tie the cards together.
-    const earned = new Set(planner.plan().steps.slice(0, index).flatMap((earlier) => earlier.issues));
-    const nextWords = this.scene.nodes.some((node) => node.state === "done") ? "Next up" : "Start here";
     const item = el("li", "", { className: isNext ? "step next" : "step" }, [
-      ...this.stepHead(step.service, `Step ${index + 1}`, isNext ? nextWords : ""),
-      el("div", "", { className: "exchange" }, [
-        el("p", "", { className: "brings" }, [
-          HubPage.icon("paper"),
-          el("span", "", {}, [
-            el("span", "Hand over: ", { className: "visually-hidden" }),
-            ...step.uses.flatMap((use, at) => [
-              at ? " + " : "",
-              el("span", shortName(planner.documentName(use.document)), { className: earned.has(use.document) ? "earned" : "" }),
-            ]),
-          ]),
-        ]),
-        this.resultRow("You get", step.issues),
-        ...step.uses.filter((use) => use.substitute).map((use) => el("p", "", { className: "note" }, [
-          el("strong", `${shortName(planner.documentName(use.document))} replaces ${shortName(planner.documentName(use.askedFor))}${use.owedWithinDays ? ` for ${use.owedWithinDays} days` : ""}.`), ` ${use.note}`,
-        ])),
-      ]),
+      ...this.stepHead(step.service, String(number)),
+      this.exchange({ Bring: step.uses.map((use) => use.document), Get: step.issues }),
+      ...step.uses.filter((use) => use.substitute).map((use) => this.smallPrint(use)),
     ]);
     item.dataset.step = step.service;
-    if (isNext) {
-      const button = el("button", `Confirm at ${partner.name}`, { type: "button", className: "confirm" });
-      button.addEventListener("click", () => this.confirm(step, partner, service));
-      item.append(
-        button,
-        el("p", `Opens ${new URL(partner.origin).host} with only these papers`, { className: "note" }),
-      );
-    }
+    // Every step has its button from the start. Only the next one can be pressed.
+    const button = el("button", `Confirm at ${partner.name}`, { type: "button", className: "confirm", disabled: !isNext });
+    button.addEventListener("click", () => this.confirm(step, partner, service));
+    item.append(button, isNext
+      ? el("p", "Shares only these documents", { className: "note", title: new URL(partner.origin).host })
+      : el("p", `Finish step ${number - 1} first`, { className: "note" }));
     return item;
   }
 
@@ -414,10 +413,7 @@ export class HubPage {
     const { planner } = this;
     const loops = planner.loops();
     const box = document.querySelector("#loops");
-    if (!loops.length) {
-      box.replaceChildren(el("p", "No loop is left with the documents you have ticked."));
-      return;
-    }
+    document.querySelector("#loop-details").hidden = !loops.length;
     box.replaceChildren(...loops.map((loop) => el("div", "", {}, [
       el("ol", "", {}, loop.edges.map((edge) => el("li", `${planner.partnerOf(edge.from).name} wants your ${planner.documentName(edge.document)}, which comes from ${planner.partnerOf(edge.to).name}.`))),
       el("h3", "Where the loop can break"),

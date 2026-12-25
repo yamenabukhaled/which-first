@@ -62,7 +62,7 @@ function linePose({ nodes, edges }, width) {
   const promises = edges.filter((edge) => edge.promise);
   const y = (skips ? 78 : 50) + promises.length * LANE;
   return {
-    height: y + 84,
+    height: y + (nodes.some((node) => node.caption ?? node.subtitle) ? 84 : 66),
     nodes: new Map(nodes.map((node, i) => [node.id, { x: column * (i + 0.5) - COLUMN_GAP / 2, y, w: 60, r: 16, text: 0, below: 1, opacity: 1 }])),
     edges: new Map(edges.map((edge) => {
       if (edge.promise) return [edgeKey(edge), { bend: 0, lift: 0, gap: 0, lane: LANE * (promises.indexOf(edge) + 1) + (skips ? 28 : 0), opacity: 1 }];
@@ -284,6 +284,7 @@ export class GraphView {
       parts.action.textContent = node.subtitle;
       // The same words in the same font as inside the box, so draw() knows how much fits there.
       parts.letterWidths = [parts.name, parts.action].map((text) => (text.getComputedTextLength() / text.textContent.length) || 7);
+      parts.action.textContent = node.caption ?? node.subtitle; // What is really shown below the emblem.
     }
     for (const edge of picture.edges) {
       const key = edgeKey(edge);

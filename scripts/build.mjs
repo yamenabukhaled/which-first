@@ -76,7 +76,7 @@ async function buildSite(name) {
     fontLinks: (site.fonts || []).map((url) => `<link rel="stylesheet" href="${url.replaceAll("&", "&amp;")}">`).join("\n    "),
     masthead: site.kind === "partner" ? (await read(path.join(out, "masthead.html"))).trim() : "",
     // Plain links, for the hub's footer. Nothing is contacted until one is clicked.
-    originLinks: partners.map(({ name: partner, origin }) => `<li><a href="${origin}/" target="_blank" rel="noopener">${partner} <span>${new URL(origin).host}</span></a></li>`).join(""),
+    originLinks: partners.map(({ name: partner, origin }) => `<li><a href="${origin}/" target="_blank" rel="noopener">${partner} <span>${new URL(origin).host}</span></a><a class="rules" href="${origin}/requires.json" target="_blank" rel="noopener" aria-label="${partner}'s requires.json">Rules</a></li>`).join(""),
     // A partner's first questions. The last sample is one it cannot help with, so it is left out.
     askPrompts: promptButtons(site.sampleQueries.slice(0, -1)),
     // The hub has its own version, with its own words and look.
