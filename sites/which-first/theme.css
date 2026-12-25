@@ -136,7 +136,9 @@ body:has(#assistant-status[data-state="ready"]) .status-dot { background: #3ddc9
 @media (hover: hover) and (pointer: fine) { .chip:not(:has(:checked)):hover { background: rgb(17 17 19 / 9%); color: var(--ink); } }
 
 .plan { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.stage { position: relative; padding: 16px 0 12px; border-radius: 20px; background: #fff; box-shadow: var(--lift-2); }
+.stage { position: relative; padding: 16px 0 12px; border-radius: 20px; background: #fff radial-gradient(rgb(17 17 19 / 11%) 1px, transparent 1.2px) center / 20px 20px; box-shadow: var(--lift-2); }
+/* On the dots, words need the plain surface behind them. */
+.stage .verdict > * { background: #fff; box-shadow: 0 0 0 4px #fff; border-radius: 2px; }
 /* One headline, and one sentence below it. */
 .verdict { display: grid; justify-items: start; gap: 3px; }
 .stage .verdict { padding: 0 20px; min-height: 30px; transition: opacity 200ms ease; }
