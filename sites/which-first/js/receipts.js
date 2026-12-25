@@ -45,6 +45,16 @@ export function readableDay(due) {
   return new Date(`${due}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
+const dayAfterDue = (due) => new Date(Date.parse(due) + DAY).toISOString().slice(0, 10);
+const compact = (day) => day.replaceAll("-", ""); // "20270324"
+
+/** A link that opens Google Calendar with the same all-day event filled in, for the visitor to save. */
+export function googleCalendarLink({ title, details, due }) {
+  const link = new URL("https://calendar.google.com/calendar/render");
+  link.search = new URLSearchParams({ action: "TEMPLATE", text: title, dates: `${compact(due)}/${compact(dayAfterDue(due))}`, details });
+  return link.href;
+}
+
 /**
  * One calendar file for one deadline: an all-day event with a reminder a week before.
  *
@@ -54,11 +64,10 @@ export function readableDay(due) {
 export function calendarFile({ title, details, due, id }, now = new Date()) {
   const escape = (text) => text.replace(/[\\;,]/g, "\\$&").replace(/\n/g, "\\n");
   const stamp = `${now.toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`;
-  const next = new Date(Date.parse(due) + DAY).toISOString().slice(0, 10);
   const lines = [
     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Which First//Planner//EN",
     "BEGIN:VEVENT", `UID:${id}@which-first`, `DTSTAMP:${stamp}`,
-    `DTSTART;VALUE=DATE:${due.replaceAll("-", "")}`, `DTEND;VALUE=DATE:${next.replaceAll("-", "")}`,
+    `DTSTART;VALUE=DATE:${compact(due)}`, `DTEND;VALUE=DATE:${compact(dayAfterDue(due))}`,
     `SUMMARY:${escape(title)}`, `DESCRIPTION:${escape(details)}`,
     "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${escape(title)}`, "TRIGGER:-P7D", "END:VALARM",
     "END:VEVENT", "END:VCALENDAR",

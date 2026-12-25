@@ -24,3 +24,4 @@ AssistantSetup.start();
 Mascot.start();
 // validator.html has the assistant but no planner.
 if (document.querySelector("#gate")) App.page.start();
+else Mascot.hang(document.querySelector(".hat"));

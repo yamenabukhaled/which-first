@@ -382,7 +382,12 @@ try {
     await hub.click(`document.querySelector("#doc-photo_id")`); // Untick it again.
 
     await hub.click(`document.querySelector("#doc-photo_id")`);
+    // The mascot is stuck in the loop too. When it breaks, it travels to the corner and is glad.
+    const onStage = `[document.querySelector(".on-stage").dataset.place, document.querySelector(".on-stage .mascot").dataset.mood].join()`;
+    await hub.until(`${onStage} === "center,stuck"`, "the mascot to be stuck in the loop");
     await hub.click(`document.querySelector("#doc-temporary_stay_letter")`);
+    await hub.until(`${onStage} === "corner,shimmy"`, "the mascot to celebrate in the corner");
+    await hub.until(`${onStage} === "corner,calm"`, "the mascot to calm down");
 
     assert.equal(await hub.run(`[...document.querySelectorAll("#steps .confirm")].map((item) => item.disabled).join()`), "false,true,true", "Only the next step can be confirmed.");
     await hub.click(button("Confirm at Palm Bank"));
@@ -412,6 +417,15 @@ try {
     await hub.until(`document.querySelector("#workspace").hidden && !!document.querySelector("#sources li")`);
     await hub.click(`document.querySelector("#load")`);
     await hub.until(owes, "the same promise after a reload");
+    // The calendar menu offers the day that is 90 days after today, when the bank confirmed.
+    await hub.click(`document.querySelector(".owed-note .calendar")`);
+    await hub.until(`!!document.querySelector(".calendar-menu:popover-open a")`, "the calendar menu");
+    const event = new URL(await hub.run(`document.querySelector(".calendar-menu:popover-open a").href`)).searchParams;
+    const today = new Date();
+    const due = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + 90)).toISOString().slice(0, 10).replaceAll("-", "");
+    assert.equal(event.get("dates").split("/")[0], due, "The calendar has another day than 90 days from today.");
+    assert.match(await hub.run(`document.querySelector(".calendar-menu:popover-open p").textContent`), /90 days from .* when Palm Bank confirmed/);
+    await hub.run(`document.querySelector(".calendar-menu:popover-open").hidePopover()`);
     const bring = button("Bring it to Palm Bank");
     await hub.click(bring);
     popup = await partnerWindow(port, BANK);
@@ -485,6 +499,11 @@ try {
     assert.equal(await hub.run(DRAWER_CLOSED), true, "The drawer is not closed on the validator page.");
     await openDrawer(hub);
     await closeDrawer(hub);
+    // The mascot hangs over the result's edge, still, and waves when clicked.
+    const hat = `document.querySelector(".hat .mascot").dataset.mood`;
+    assert.equal(await hub.run(hat), "hat");
+    await hub.click(`document.querySelector(".hat .m-skin")`);
+    await hub.until(`${hat} === "wave"`, "the mascot to wave");
     // The form comes first. The specification opens with the text view.
     await hub.until(`document.querySelector(".spec-card").hidden && !document.querySelector("#start").hidden`);
     await hub.click(button("Use requires.json"));

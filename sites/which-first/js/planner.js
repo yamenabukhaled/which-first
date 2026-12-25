@@ -88,11 +88,12 @@ export class Planner {
    * @param {string} key The service.
    * @param {object[]} uses What was handed over, from coverNeeds().
    * @param {string} reference The office's reference.
+   * @param {Date} now When the office confirmed. Every deadline counts from that day.
    */
   addReceipt(key, uses, reference, now = new Date()) {
     const { name, issues } = this.graph.services.get(key);
     const owed = uses.filter((use) => use.owedWithinDays).map((use) => ({ document: use.askedFor, due: dayAfter(use.owedWithinDays, now) }));
-    this.receipts = [...this.receipts.filter((receipt) => receipt.key !== key), { key, service: name, partner: this.partnerOf(key).name, reference, owed }];
+    this.receipts = [...this.receipts.filter((receipt) => receipt.key !== key), { key, service: name, partner: this.partnerOf(key).name, reference, on: dayAfter(0, now), owed }];
     saveReceipts(this.checklist.storage, this.receipts);
     this.checklist.change({ add: issues });
   }
@@ -114,7 +115,7 @@ export class Planner {
    *
    * @return {object[]} {service, step, document, withinDays, due, reference, from, ready}.
    *   step   the number of the step that leaves it owed, or 0 for a confirmed service.
-   *   due, reference  for a confirmed service, else "".
+   *   due, reference, on  for a confirmed service, else "". It counts from the day "on".
    *   from   the service that issues the document, or null when none of the three does.
    *   ready  what to hand over now to complete it, or null while the visitor cannot.
    */
@@ -122,13 +123,13 @@ export class Planner {
     const { held } = this.checklist;
     const { steps } = this.plan();
     const issuer = (id) => steps.find((step) => step.issues.includes(id))?.service || this.graph.issuers.get(id)?.[0] || null;
-    const dated = this.confirmed().flatMap(({ key, reference, owed }) => {
+    const dated = this.confirmed().flatMap(({ key, reference, on = "", owed }) => {
       const uses = coverNeeds(this.graph.services.get(key), held);
       const ready = uses && !uses.some((use) => use.owedWithinDays) ? uses.map((use) => use.document) : null;
-      return owed.map(({ document, due }) => ({ service: key, step: 0, document, withinDays: 0, due, reference, from: issuer(document), ready }));
+      return owed.map(({ document, due }) => ({ service: key, step: 0, document, withinDays: 0, due, reference, on, from: issuer(document), ready }));
     });
     const before = this.stepsBefore();
-    const planned = listPromises(steps).map(({ service, step, document, withinDays, from }) => ({ service, step: before + step, document, withinDays, due: "", reference: "", from, ready: null }));
+    const planned = listPromises(steps).map(({ service, step, document, withinDays, from }) => ({ service, step: before + step, document, withinDays, due: "", reference: "", on: "", from, ready: null }));
     return [...dated, ...planned];
   }
 
@@ -138,8 +139,9 @@ export class Planner {
    *
    * @param {object} confirmation {organization, serviceId, documents, reference}.
    */
-  hear({ organization, serviceId, documents, reference }) {
-    this.heard.set(reference, { key: `${organization}/${serviceId}`, documents });
+  hear({ organization, serviceId, documents, reference }, now = new Date()) {
+    // The time too: the visitor may let the assistant update the checklist only much later.
+    this.heard.set(reference, { key: `${organization}/${serviceId}`, documents, at: now });
   }
 
   /**
@@ -155,7 +157,7 @@ export class Planner {
    * Check a confirmation that the assistant reports, before anything is saved.
    *
    * @param {object} report {service_id, reference}.
-   * @return {object} {ok: true, key, uses, reference} or {ok: false, reason}.
+   * @return {object} {ok: true, key, uses, reference, at} or {ok: false, reason}.
    */
   checkReport({ service_id: id, reference = "" }) {
     const service = [...this.graph.services.values()].find((item) => item.id === id);
@@ -167,7 +169,7 @@ export class Planner {
     }
     const uses = coverNeeds(service, new Set(heard.documents));
     if (!uses) return { ok: false, reason: `What was handed over is not enough for ${service.name}, so it cannot have been confirmed.` };
-    return { ok: true, key: service.key, uses, reference };
+    return { ok: true, key: service.key, uses, reference, at: heard.at };
   }
 
   /** Each current loop with its possible breaks and a question for each office in it. */

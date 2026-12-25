@@ -114,6 +114,17 @@ test("a confirmation the assistant reports is checked first", () => {
   assert.match(report("start_service", "BG-7QK2MX").reason, /cannot have been confirmed/);
 });
 
+test("a deadline counts from the day the office confirmed, not from the checklist update", () => {
+  hold(PRESETS[1].documents);
+  const confirmed = new Date(2026, 11, 24, 23, 59);
+  planner.hear({ organization: "palm_bank", serviceId: "open_account", documents: PRESETS[1].documents, reference: "PB-7QK2MX" }, confirmed);
+  const { key, uses, reference, at } = planner.checkReport({ service_id: "open_account", reference: "PB-7QK2MX" });
+  planner.addReceipt(key, uses, reference, at);
+  const [promise] = planner.promises();
+  assert.deepEqual([promise.on, promise.due], ["2026-12-24", "2027-03-24"]);
+  planner.forgetReceipts();
+});
+
 test("the plan as text has every step, in order", () => {
   hold(PRESETS[3].documents);
   const text = planText(planner);

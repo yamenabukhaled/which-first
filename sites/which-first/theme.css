@@ -326,10 +326,10 @@ summary { cursor: pointer; font-weight: 500; }
 .m-zzz { fill: none; stroke: var(--ink-3); stroke-width: 1.6; stroke-linecap: square; }
 /* One pair of eyes at a time. */
 .m-eyes, .m-zzz { display: none; }
-.mascot:is([data-mood="peek"], [data-mood="hello"], [data-mood="waking"], [data-mood="drowsy"], [data-mood="calm"], [data-mood="reading"], [data-mood="thinking"], [data-mood="asking"]) .m-open,
+.mascot:is([data-mood="hat"], [data-mood="wave"], [data-mood="peek"], [data-mood="hello"], [data-mood="waking"], [data-mood="drowsy"], [data-mood="calm"], [data-mood="reading"], [data-mood="thinking"], [data-mood="asking"]) .m-open,
 .mascot[data-mood="sleeping"] :is(.m-shut, .m-zzz),
-.mascot:is([data-mood="pleased"], [data-mood="happy"]) .m-glad,
-.mascot[data-mood="worried"] .m-wince { display: inline; }
+.mascot:is([data-mood="pleased"], [data-mood="happy"], [data-mood="shimmy"]) .m-glad,
+.mascot:is([data-mood="worried"], [data-mood="stuck"]) .m-wince { display: inline; }
 /* Where it looks and how it stands. Asleep, it sits down on its feet. */
 .mascot:is([data-mood="drowsy"], [data-mood="sleeping"]) .m-body { transform: translateY(6px); }
 .mascot[data-mood="drowsy"] .m-open rect { transform: scaleY(0.5); }
@@ -342,30 +342,66 @@ summary { cursor: pointer; font-weight: 500; }
 .assistant-spot .mascot { position: absolute; z-index: -1; left: 6px; top: calc(50% - 25px); width: 44px; height: 44px; pointer-events: none; animation: m-peek 4s ease-in-out both; }
 .assistant-spot .m-arm { animation: m-peek-wave 4s ease-in-out; }
 .assistant-spot .m-face { animation: m-peek-look 4s ease-in-out; }
-/* Apart from that, it moves only while the drawer is open. */
-.assistant-open .mascot[data-mood="sleeping"] .m-body { animation: m-snooze 4s ease-in-out infinite; }
-.assistant-open .mascot[data-mood="sleeping"] .m-zzz path { animation: m-doze 4s ease-in-out infinite backwards; }
+/* Its places on the page. js/page-mascot.js says when and why. */
+.mascot-spot { position: absolute; line-height: 0; }
+.mascot-spot .mascot { width: 52px; height: 52px; }
+/* In the planner's picture: in the middle of a loop, else in the corner next to "Copy plan". */
+.on-stage { z-index: 1; }
+.on-stage:not([data-place]) { display: none; }
+.on-stage[data-place="center"] { left: calc(50% - 26px); bottom: 116px; }
+.on-stage[data-place="corner"] { right: 128px; top: 10px; }
+.stage:has([data-place="corner"]) .verdict { padding-right: 192px !important; }
+/* On the validator: over the edge of the result, holding on with two hands (::before and ::after). */
+.hat { right: 22px; bottom: 100%; }
+@media (max-width: 900px) { .tool-side:has(.hat) { margin-top: 36px; } } /* The form is above it here. */
+.hat .mascot { display: block; width: 100px; height: 46.25px; overflow: hidden; }
+.hat .m-body { transform: rotate(4deg); }
+.hat::before, .hat::after { content: ""; position: absolute; bottom: -6px; left: 33px; width: 9px; height: 13px; border-radius: 3px; background: #dba452; }
+.hat::after { left: 65px; }
+/* The hand that holds on is the hand that waves: it lets go, stretches up, waves and takes hold again. */
+.hat::before { transform-origin: 50% 100%; }
+.hat:has([data-mood="wave"])::before { animation: m-lift 1.8s ease-in-out; }
+@keyframes m-lift {
+  0%, 100% { transform: none; }
+  20% { transform: translate(-8px, -14px) rotate(-28deg) scaleY(1.5); }
+  34%, 62% { transform: translate(-8px, -14px) rotate(-66deg) scaleY(1.5); }
+  48%, 76% { transform: translate(-8px, -14px) rotate(-24deg) scaleY(1.5); }
+}
+/* Elsewhere, it moves only while the drawer is open. */
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="sleeping"] .m-body { animation: m-snooze 4s ease-in-out infinite; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="sleeping"] .m-zzz path { animation: m-doze 4s ease-in-out infinite backwards; }
 /* Falling asleep ends exactly where being asleep starts. */
-.assistant-open .mascot[data-mood="drowsy"] .m-body { animation: m-sink 4s ease-in-out forwards; }
-.assistant-open .mascot[data-mood="drowsy"] .m-open rect { animation: m-droop 4s ease-in-out forwards; }
-.assistant-open .mascot[data-mood="sleeping"] .m-zzz path + path { animation-delay: 600ms; }
-.assistant-open .mascot[data-mood="waking"] .m-body { animation: m-stretch 1s ease-in-out; }
-.assistant-open .mascot[data-mood="waking"] .m-open rect { animation: m-rouse 1s ease-in-out; }
-.assistant-open .mascot[data-mood="hello"] .m-body { animation: m-hello 1.8s ease-in-out; }
-.assistant-open .mascot[data-mood="hello"] .m-arm { animation: m-wave 1.8s ease-in-out; }
-.assistant-open .mascot[data-mood="calm"] .m-face { animation: m-glance 6s var(--ease-out) infinite; }
-.assistant-open .mascot[data-mood="calm"] .m-body { animation: m-idle 6s ease-in-out infinite; }
-.assistant-open .mascot[data-mood="reading"] .m-face { animation: m-read 1.8s steps(1) infinite; }
-.assistant-open .mascot:is([data-mood="calm"], [data-mood="asking"]) .m-open { animation: m-blink 4.3s steps(1) infinite; }
-.assistant-open .mascot[data-mood="thinking"] .m-face { animation: m-ponder 2.8s var(--ease-out) infinite; }
-.assistant-open .mascot[data-mood="thinking"] .m-feet rect + rect { animation: m-tap 700ms ease-out infinite; }
-.assistant-open .mascot[data-mood="pleased"] .m-body { animation: m-dip 360ms var(--ease-out); }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="drowsy"] .m-body { animation: m-sink 4s ease-in-out forwards; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="drowsy"] .m-open rect { animation: m-droop 4s ease-in-out forwards; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="sleeping"] .m-zzz path + path { animation-delay: 600ms; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="waking"] .m-body { animation: m-stretch 1s ease-in-out; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="waking"] .m-open rect { animation: m-rouse 1s ease-in-out; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="hello"] .m-body { animation: m-hello 1.8s ease-in-out; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="hello"] .m-arm { animation: m-wave 1.8s ease-in-out; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="calm"] .m-face { animation: m-glance 6s var(--ease-out) infinite; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="calm"] .m-body { animation: m-idle 6s ease-in-out infinite; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="reading"] .m-face { animation: m-read 1.8s steps(1) infinite; }
+:is(.assistant-open, .mascot-spot) .mascot:is([data-mood="calm"], [data-mood="asking"]) .m-open { animation: m-blink 4.3s steps(1) infinite; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="thinking"] .m-face { animation: m-ponder 2.8s var(--ease-out) infinite; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="thinking"] .m-feet rect + rect { animation: m-tap 700ms ease-out infinite; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="pleased"] .m-body { animation: m-dip 360ms var(--ease-out); }
 /* One bounce that fades out. --pose is where js/mascot.js found it. The feet leave the ground with the body. */
-.assistant-open .mascot[data-mood="happy"] .m-body { animation: m-hop 1.4s; }
-.assistant-open .mascot[data-mood="happy"] .m-feet { animation: m-hop-feet 1.4s; }
-.assistant-open .mascot[data-mood="happy"] .m-face { animation: m-settle 200ms ease-out; }
-.assistant-open .mascot[data-mood="happy"] .m-glad { animation: m-beam 1.4s ease-out; }
-.assistant-open .mascot[data-mood="worried"] .m-face { animation: m-shake 360ms linear; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="happy"] .m-body { animation: m-hop 1.4s; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="happy"] .m-feet { animation: m-hop-feet 1.4s; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="happy"] .m-face { animation: m-settle 200ms ease-out; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="happy"] .m-glad { animation: m-beam 1.4s ease-out; }
+:is(.assistant-open, .mascot-spot) .mascot[data-mood="worried"] .m-face { animation: m-shake 360ms linear; }
+/* Stuck in the loop: a nervous wobble in short bursts, while it looks left and right for a way out. */
+.mascot-spot .mascot[data-mood="stuck"] .m-body { animation: m-fret 2.6s ease-in-out infinite; }
+.mascot-spot .mascot[data-mood="stuck"] .m-face { animation: m-search 5.2s var(--ease-out) infinite; }
+/* The loop is broken: a shimmy that fades out. */
+.mascot-spot .mascot[data-mood="shimmy"] .m-body { animation: m-shimmy 2.2s ease-in-out; }
+.mascot-spot .mascot[data-mood="shimmy"] .m-feet rect { animation: m-step 550ms ease-in-out 4; }
+.mascot-spot .mascot[data-mood="shimmy"] .m-feet rect + rect { animation-delay: 275ms; }
+@keyframes m-fret { 0%, 50%, 100% { transform: none; } 5%, 17%, 29% { transform: translateX(-1.5px) rotate(-4deg); } 11%, 23%, 35% { transform: translateX(1.5px) rotate(4deg); } 42% { transform: translateX(-0.5px) rotate(-1.5deg); } 62%, 88% { transform: translateY(2px) scaleY(0.96); } }
+@keyframes m-search { 0%, 12%, 88%, 100% { transform: none; } 18%, 42% { transform: translateX(-6px); } 50%, 80% { transform: translateX(6px); } }
+@keyframes m-shimmy { 0%, 100% { transform: none; } 10%, 35% { transform: translateX(-4px) rotate(-8deg) scaleY(0.95); } 22%, 48% { transform: translateX(4px) rotate(8deg) scaleY(0.95); } 60% { transform: translateX(-3px) rotate(-6deg); } 72% { transform: translateX(3px) rotate(5deg); } 85% { transform: translateX(-1px) rotate(-2deg); } }
+@keyframes m-step { 0%, 50%, 100% { transform: none; } 25% { transform: translateY(-3px); } }
 @keyframes m-snooze { 0%, 100% { transform: translateY(6px); } 50% { transform: translateY(6px) scaleY(0.88); } }
 @keyframes m-doze { 0%, 100% { opacity: 0; transform: translateY(4px); } 50% { opacity: 1; transform: none; } }
 @keyframes m-sink { 0% { transform: none; } 34% { transform: translateY(2.5px); } 44% { transform: translateY(1px); } 74% { transform: translateY(5px); } 100% { transform: translateY(6px); } }
@@ -492,6 +528,12 @@ summary { cursor: pointer; font-weight: 500; }
 .menu :is(strong, small) { display: block; }
 .menu strong { font-size: 0.9rem; font-weight: 700; }
 .menu small { color: var(--ink-3); font-size: 0.8rem; font-weight: 400; }
+/* The calendar menu: the day and how it was counted, then two ways to save it. */
+.calendar-menu { width: 270px; inset: 220px auto auto 24px; color: var(--ink); }
+@supports (top: anchor(bottom)) { .calendar-menu { inset: auto auto calc(anchor(top) + 6px) max(12px, min(anchor(left), 100vw - 290px)); transform-origin: bottom left; position-try-fallbacks: flip-block; } }
+.calendar-menu p { display: block; margin: 0; padding: 8px 10px 10px; }
+.menu a { display: block; padding: 8px 10px; border-radius: 9px; color: var(--ink); text-decoration: none; }
+@media (hover: hover) and (pointer: fine) { .menu a:hover { background: rgb(17 17 19 / 5%); } }
 @media (hover: hover) and (pointer: fine) { .menu button:not(:disabled):hover { background: rgb(17 17 19 / 5%); } }
 #file-error { margin: 0 0 8px; color: var(--stop); font-size: 0.85rem; line-height: 1.4; }
 /* A file is over the page: the card shows where it will go. */
@@ -738,10 +780,19 @@ button.error-text { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 7px
 }
 /* The picture names the office right above its card, so there the card does not repeat it. */
 @media (min-width: 761px) { .under-line .step-partner { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); } }
+/* Up to four narrow cards: the words above their documents, from the card's edge. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .exchange { grid-template-columns: minmax(0, 1fr); gap: 2px; padding-left: 0; }
+  .exchange dd + dt { margin-top: 8px; }
+  .small-print { margin-left: 0; }
+}
 @media (max-width: 760px) {
   /* The cards stack here, so a line above them would not match. */
   .steps { grid-template-columns: 1fr; }
   .graph:is([data-mode="path"], [data-mode="owed"], [data-mode="done"]) { display: none; }
+  /* Below "Copy plan", beside the headline. */
+  .on-stage[data-place="corner"] { right: 32px; top: 58px; }
+  .stage:has([data-place="corner"]) .verdict { padding-right: 116px !important; min-height: 100px; align-content: start; }
   .stage:has(.graph[data-mode="path"]) .verdict, .stage:has(.graph[data-mode="path"]) ~ .steps .step { opacity: 1 !important; transform: none !important; }
   .site-header { gap: 10px; padding: 0 14px; }
   .site-header nav a { padding: 5px 6px; }

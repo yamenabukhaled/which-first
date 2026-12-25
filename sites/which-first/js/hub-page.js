@@ -8,7 +8,8 @@ import { planScene, shortName } from "./graph-scene.js";
 import { GraphView, MOVE_TIME } from "./graph-view.js";
 import { confirmWithPartner, loadRequires } from "./partners.js";
 import { planText } from "./plan-text.js";
-import { calendarFile, daysUntil, readableDay } from "./receipts.js";
+import { StageMascot } from "./page-mascot.js";
+import { calendarFile, daysUntil, googleCalendarLink, readableDay } from "./receipts.js";
 import { conditionText } from "./requires-json/conditions.js";
 
 const MESSAGE_TIME = 9000;
@@ -42,6 +43,7 @@ export class HubPage {
         ]),
       ]);
     }));
+    this.mascot = new StageMascot(document.querySelector(".on-stage"), document.querySelector("#graph"));
     for (const id of ["#load", "#reload"]) document.querySelector(id).addEventListener("click", () => this.load());
     document.querySelector("#reset").addEventListener("click", () => {
       this.planner.forgetReceipts();
@@ -260,7 +262,7 @@ export class HubPage {
   }
 
   /** @param {boolean} hasPaper The card already names the document, as what you get there. */
-  promiseBox({ service: key, step, document: id, withinDays, due, reference, ready }, hasPaper) {
+  promiseBox({ service: key, step, document: id, withinDays, due, reference, on, ready }, hasPaper) {
     const partner = this.planner.partnerOf(key);
     const paper = shortName(this.planner.documentName(id));
     const left = due ? daysUntil(due) : 0;
@@ -272,20 +274,46 @@ export class HubPage {
     ]);
     box.classList.toggle("late", left < 0);
     if (!due) return box;
-    const calendar = el("button", "Add to calendar", { type: "button", className: "calendar" });
-    calendar.addEventListener("click", () => HubPage.download(`${reference}.ics`, calendarFile({
-      id: reference,
+    const [calendar, menu] = HubPage.calendarMenu({
+      id: `${reference}-${id}`,
       due,
       title: `Bring the ${paper} to ${partner.name}`,
       details: `Still owed for ${reference}. ${partner.origin}/\nA demo: the office and its rules are made up.`,
-    })));
+    }, on && `${daysUntil(due, new Date(`${on}T00:00`))} days from ${readableDay(on)}, when ${partner.name} confirmed.`);
     box.querySelector("p > span").append(" ", calendar);
+    box.append(menu);
     if (ready) {
       const bring = el("button", `Bring it to ${partner.name}`, { type: "button", className: "bring" });
       bring.addEventListener("click", () => this.keepPromise({ key, partner, paper, reference, ready }));
       box.append(bring);
     }
     return box;
+  }
+
+  /**
+   * The button that offers a deadline to the visitor's own calendar, and its menu.
+   *
+   * @param {object} event {id, due, title, details}, for receipts.js.
+   * @param {string} counted How the day was counted, in words, or "".
+   */
+  static calendarMenu(event, counted) {
+    const name = `calendar-${event.id}`;
+    const google = el("a", "", { href: googleCalendarLink(event), target: "_blank", rel: "noopener noreferrer" }, [
+      el("strong", "Google Calendar"), el("small", "Opens with the date filled in"),
+    ]);
+    const file = el("button", "", { type: "button" }, [
+      el("strong", "Outlook, Apple or another app"), el("small", "Downloads a file to open"),
+    ]);
+    file.addEventListener("click", () => HubPage.download(`${event.id}.ics`, calendarFile(event)));
+    const menu = el("div", "", { id: name, className: "menu calendar-menu", popover: "auto" }, [
+      el("p", "", {}, [el("strong", readableDay(event.due)), el("small", counted)]), google, file,
+    ]);
+    for (const choice of [google, file]) choice.addEventListener("click", () => menu.hidePopover());
+    const button = el("button", "Add to calendar", { type: "button", className: "calendar", popoverTargetElement: menu });
+    // The menu opens next to its own button.
+    button.style.setProperty("anchor-name", `--${name}`);
+    menu.style.setProperty("position-anchor", `--${name}`);
+    return [button, menu];
   }
 
   static download(name, text) {
@@ -443,8 +471,8 @@ export class HubPage {
     const check = this.planner.checkChange(change);
     if (!check.ok) return check;
     if (change.confirmed) {
-      const { key, uses, reference } = this.planner.checkReport(change.confirmed);
-      this.planner.addReceipt(key, uses, reference);
+      const { key, uses, reference, at } = this.planner.checkReport(change.confirmed);
+      this.planner.addReceipt(key, uses, reference, at);
     }
     this.planner.checklist.change(change);
     this.render();
@@ -459,6 +487,7 @@ export class HubPage {
     this.planner.addReceipt(step.service, step.uses, result.reference);
     this.render();
     this.say(`${partner.name} confirmed "${service.name}". Reference ${result.reference}. Your checklist is updated.`);
+    this.mascot.play("happy");
   }
 
   /** Bring a document that was still owed. The office's window decides, as for any step. */
@@ -467,7 +496,7 @@ export class HubPage {
     if (!result) return;
     this.planner.completeReceipt(reference);
     this.render();
-    this.say(`${partner.name} has your ${paper}. Nothing is owed for ${reference} any more.`);
+    this.say(`${partner.name} has your ${paper}. Nothing is owed for ${reference} any more.`); // The mascot sees by itself when all is done.
     document.querySelector("#verdict").focus({ preventScroll: true }); // The pressed button is gone.
   }
 
