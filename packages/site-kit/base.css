@@ -2,7 +2,7 @@
    the variables below and gives the site its own look. */
 :root { --accent: var(--brand); --ink: #1f2328; --paper: #fff; --line: #d0d7de; --radius: 8px; --heading: system-ui, sans-serif; --body: system-ui, sans-serif; }
 * { box-sizing: border-box; }
-html { color-scheme: light; }
+html { color-scheme: light; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 body { margin: 0; font: 16px/1.5 var(--body); color: var(--ink); background: var(--paper); }
 main { max-width: 1040px; margin: 0 auto; padding: 24px; }
 h1, h2, h3 { font-family: var(--heading); line-height: 1.2; }
@@ -19,12 +19,18 @@ fieldset { border: 0; padding: 0; margin: 0 0 12px; }
 legend { font-weight: 600; padding: 0; }
 .option { display: block; padding: 4px 0; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); }
-button { font: inherit; padding: 8px 14px; border: 1px solid var(--brand); border-radius: var(--radius); background: var(--brand); color: #fff; cursor: pointer; }
+button, summary, label { touch-action: manipulation; } /* No waiting for a second tap. */
+button { -webkit-user-select: none; user-select: none; font: inherit; padding: 8px 14px; border: 1px solid var(--brand); border-radius: var(--radius); background: var(--brand); color: #fff; cursor: pointer; }
 button.secondary { background: #fff; color: var(--brand); }
 button:hover { filter: brightness(1.08); }
 button:disabled { opacity: 0.6; cursor: default; }
 .tag { display: inline-block; border: 1px solid currentColor; border-radius: 4px; padding: 0 6px; font-size: 0.8rem; }
-@media (max-width: 760px) { main { padding: 16px; } }
+@media (max-width: 760px) {
+  main { padding: 16px; }
+  html.assistant-open { overflow: hidden; } /* The page stays still behind the drawer. */
+}
+/* An iPhone zooms the whole page into any field with text smaller than this. */
+@media (pointer: coarse) { #assistant-drawer :is(input, select, textarea) { font-size: 16px !important; } }
 /* 404.html. These rules name .missing so that they win over each theme's own main. */
 .missing main { display: grid; align-content: center; justify-items: start; gap: 16px; max-width: 560px; min-height: 100vh; margin: 0 auto; padding: 24px; pointer-events: auto; }
 .missing main > * { margin: 0; }

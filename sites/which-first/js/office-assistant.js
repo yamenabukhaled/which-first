@@ -70,12 +70,17 @@ function servicesOf(text) {
   }));
 }
 
+/** A loop as sentences, one for each arrow. */
+export function loopInWords(graph, edges) {
+  const office = (key) => graph.services.get(key).organization.name;
+  return edges.map((edge) => `${office(edge.from)} asks for ${graph.documents.get(edge.document) || edge.document}, which comes from ${office(edge.to)}`);
+}
+
 function describeLoop(files, graph, loop, loopCount) {
   const named = (id) => graph.documents.get(id) || id;
-  const office = (key) => graph.services.get(key).organization.name;
   const fixes = findFixes(files, loop, loopCount);
   return {
-    in_words: loop.edges.map((edge) => `${office(edge.from)} asks for ${named(edge.document)}, which comes from ${office(edge.to)}`),
+    in_words: loopInWords(graph, loop.edges),
     changes_that_open_it: fixes.map((fix) => ({
       office: fix.office.organization.name,
       ask_first: named(fix.substitute),

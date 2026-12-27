@@ -10,6 +10,8 @@
     "build": "node scripts/build.mjs",
     "build:production": "node scripts/build.mjs --env production",
     "start": "node scripts/serve.mjs",
+    "caller": "node scripts/caller.mjs",
+    "caller:live": "node scripts/caller.mjs --live",
     "test": "node --test \"packages/*/test/*.test.mjs\" \"tests/*.test.mjs\"",
     "e2e": "node tests/e2e.mjs",
     "conformance": "node scripts/conformance.mjs",

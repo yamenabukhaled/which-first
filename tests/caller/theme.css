@@ -1,0 +1,11 @@
+/* Stallwise: a plain test page that looks like nobody else's. */
+:root { --brand: #b4441f; --ink: #2d211b; --paper: #fbf5ec; --line: #e2d3bf; --heading: Georgia, serif; }
+header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 3px double var(--line); }
+main { max-width: 860px; }
+.lead { font-size: 1.1rem; }
+label { font-weight: 600; }
+select, textarea { display: block; width: 100%; margin: 4px 0 12px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: inherit; font: inherit; }
+textarea { height: 260px; font: 13px/1.5 ui-monospace, Consolas, monospace; }
+#answer:not(:empty) { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+#answer h3 { margin: 16px 0 4px; }
+pre { max-height: 420px; overflow: auto; padding: 12px; background: #fff; border: 1px solid var(--line); font-size: 12.5px; }

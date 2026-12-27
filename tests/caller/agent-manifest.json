@@ -1,0 +1,26 @@
+{
+  "brand": "Stallwise",
+  "networks": [
+    {
+      "name": "stallwise",
+      "front_man": "stall_helper",
+      "hocon": "./stallwise.network.json",
+      "description": "Ask what a new food stall needs, and why the paperwork goes in circles.",
+      "tags": ["agentified-website"],
+      "sample_queries": ["Why does opening a stall go in circles?"]
+    }
+  ],
+  "llm_router": { "base_url": "https://api.otari.ai/api/v1", "mock": false, "byok_router": "https://api.otari.ai/api/v1" },
+  "allowed_peers": ["@@hub@@"],
+  "peer_policy": { "mode": "closed", "deny_origins": [], "note": "Calls only Which First?, after the visitor agrees." },
+  "agent_mcp": { "protocol": "nsdeploy-agent-mcp/v1", "network": "stallwise", "front_man": "stall_helper", "available": false, "reason": "This is a static bundle." },
+  "theme": { "primary": "#b4441f" },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [{ "network": "stallwise", "front_man": "stall_helper", "aliases": ["stallwise", "stall_helper"], "url": "stallwise" }],
+    "imports": [],
+    "link_updates": { "mode": "browser-local" }
+  },
+  "deployment": { "mode": "static", "self_contained_runtime": true, "browser_mock": false, "direct_byok": true, "direct_mcp_requires_cors": true, "public_mcp_facade": false },
+  "actions": { "version": 1, "module": "./site-actions.js", "bridge": "./bridge/action-bridge.html", "agentTools": ["get_stall_rules"] }
+}

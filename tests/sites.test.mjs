@@ -119,7 +119,7 @@ test("published files have CORS, and pages do not block the bridge from being fr
   for (const name of Object.keys(origins)) {
     const manifest = await readJson(`${name}/agent-manifest.json`);
     const headers = await readText(`${name}/_headers`);
-    const open = ["agent-manifest.json", manifest.networks[0].hocon.slice(2), "links.json"];
+    const open = ["agent-manifest.json", ...manifest.networks.map((network) => network.hocon.slice(2)), "links.json"];
     if (name !== "which-first") open.push("requires.json");
     for (const file of open) assert.ok(headers.includes(`/${file}\n  Access-Control-Allow-Origin: *`), `${name}: ${file}`);
     assert.doesNotMatch(headers, /X-Frame-Options|frame-ancestors/i);
@@ -128,12 +128,22 @@ test("published files have CORS, and pages do not block the bridge from being fr
 });
 
 test("the hub's network calls all three partners, and only its exception desk does", async () => {
-  const { tools } = await readJson("which-first/which_first.network.json");
+  const { tools } = await readJson("which-first/which_first_page.network.json");
   const urls = PARTNERS.map((name) => origins[name]);
   const callers = tools.filter((agent) => (agent.tools || []).some((tool) => /^http/.test(tool)));
   assert.deepEqual(callers.map((agent) => agent.name), ["exception_desk"]);
   assert.deepEqual(callers[0].tools.filter((tool) => /^http/.test(tool)).map((tool) => new URL(tool).origin), urls);
   assert.deepEqual((await readJson("which-first/agent-manifest.json")).allowed_peers, urls);
+});
+
+test("the network other sites call has the loop-finder as its only tool, and no office's address", async () => {
+  const manifest = await readJson("which-first/agent-manifest.json");
+  assert.deepEqual(manifest.networks.map((network) => network.name), ["which_first_page", "which_first"]);
+  const network = await readJson("which-first/which_first.network.json");
+  // The build adds one entry that is the tool itself. Everything else is an agent.
+  assert.deepEqual(network.tools.map(({ name, tools, toolbox }) => [name, tools || toolbox]), [["loop_guide", ["website_find_loops"]], ["website_find_loops", "website_find_loops"]]);
+  const published = JSON.stringify(network);
+  for (const name of PARTNERS) assert.ok(!published.includes(origins[name]), name);
 });
 
 test("a what-if plan answers for other documents, offices and goals, and changes nothing", async () => {

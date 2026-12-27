@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Stallwise (test site)</title>
+    <link rel="icon" href="logo.svg">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="agent-manifest" href="agent-manifest.json">
+    <script type="module" src="app.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+    <header><p class="brand"><img src="logo.svg" alt="" width="32" height="32"> Stallwise</p> <span class="note">Everything about opening a food stall. Made up, for testing.</span></header>
+    <main>
+      <p class="lead">This site knows about food stalls, not about loops. It asks <a id="hub" href="@@hub@@/">@@hubHost@@</a>, which has never heard of it.</p>
+
+      <section class="card" aria-labelledby="direct">
+        <h2 id="direct">1. From the page: no AI, no key</h2>
+        <label for="example">Example</label>
+        <select id="example"></select>
+        <label for="question">What is sent. You can change it.</label>
+        <textarea id="question" spellcheck="false"></textarea>
+        <button id="ask" type="button">Ask Which First? for the loops</button>
+        <div id="answer" role="status"></div>
+      </section>
+
+      <section class="card" aria-labelledby="private">
+        <h2 id="private">2. What this site cannot reach</h2>
+        <p>Which First? has a checklist and an office form on its own pages. This tries to use them from here.</p>
+        <button id="probe" type="button" class="secondary">Try its other actions</button>
+        <div id="reach" role="status"></div>
+      </section>
+
+      <section id="assistant" class="assistant card" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">3. From the assistant: needs your AI key</h2>
+        <p>Try: "Why does opening a stall go in circles, and what could open the loop?" A card asks you before Which First? is contacted.</p>
+        <p class="assistant-note">Your messages and the rules above go to the AI provider you choose in the settings below.</p>
+        <p id="assistant-status" role="status">Connecting the assistant…</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

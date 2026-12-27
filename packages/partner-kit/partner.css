@@ -184,7 +184,7 @@ body > dialog h2 { font-family: var(--heading); }
 .assistant-review .assistant-decline { border: 0; box-shadow: var(--ring); }
 
 /* ---- The window another site opens for one confirmation. Made for about 700 x 650. */
-.confirming { min-height: 100vh; display: flex; flex-direction: column; font-size: 16px; }
+.confirming { min-height: 100dvh; display: flex; flex-direction: column; font-size: 16px; }
 .confirming .site-header { padding: 14px 28px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .confirming .address { font: 13px var(--mono); text-transform: none; letter-spacing: 0; }
 .confirming main { width: 100%; max-width: 700px; margin: 0 auto; padding: 24px 28px; }
@@ -221,6 +221,7 @@ body > dialog h2 { font-family: var(--heading); }
 }
 
 @media (max-width: 760px) {
+  .drawer { transform: translateY(calc(100% + 40px)); } /* From below. Waiting beside the page, it could make a phone's page wider. */
   .masthead .bar, .masthead .hero, main, .site-footer { padding-inline: 16px; }
   .masthead .origin { display: none; }
   .fold > summary { flex-wrap: wrap; }

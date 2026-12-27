@@ -107,7 +107,7 @@ export function planScene(planner) {
   const picture = loopPicture(graph, loop.edges, logoOf);
   return {
     ...scene("path", `Loop broken at ${office}`, `${office} accepts ${source} ${shortName(planner.documentName(use.document))} instead of the ${shortName(planner.documentName(use.askedFor))}.`, nodes, edges),
-    loop: picture,
+    loop: { ...picture, nodes: withCaptions(picture.nodes) },
     broken: picture.edges.filter((edge) => edge.to === step.service && edge.document === use.askedFor).map(edgeKey),
   };
 }
@@ -135,8 +135,11 @@ function findSwap(plan, loops) {
   return null;
 }
 
+/** The step cards name each service, so under an office it is needed only to tell two visits apart. */
+function withCaptions(nodes) {
+  return nodes.map((item) => ({ ...item, caption: nodes.some((other) => other !== item && other.title === item.title) ? item.subtitle : "" }));
+}
+
 function scene(mode, title, detail, nodes, edges = []) {
-  // The step cards name each service, so under an office it is needed only to tell two visits apart.
-  for (const item of nodes) item.caption = nodes.some((other) => other !== item && other.title === item.title) ? item.subtitle : "";
-  return { mode, title, detail, nodes, edges, loop: null, broken: [] };
+  return { mode, title, detail, nodes: withCaptions(nodes), edges, loop: null, broken: [] };
 }

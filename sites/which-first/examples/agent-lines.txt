@@ -1,0 +1,13 @@
+In agent-manifest.json, next to your other partners:
+  "allowed_peers": ["https://which-first.pages.dev"]
+
+In your network's .hocon file:
+  "link_labels": { "https://which-first.pages.dev/which_first": "Which First?" }
+
+In the "tools" of the agent that may ask us:
+  "https://which-first.pages.dev/which_first"
+
+In that agent's instructions:
+  - For loops in paperwork, or what to do first, ask which_first. Put the
+    question first, then each office: what it needs, accepts instead (with
+    any condition and deadline) and gives. Report its answer.

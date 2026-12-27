@@ -61,17 +61,14 @@ export class StageMascot extends PageMascot {
     super(spot);
     this.graph = graph;
     this.phase = "";
-    this.last = null; // Where it stood in the loop, from the picture's corner.
     new MutationObserver(() => this.follow()).observe(graph, { attributes: true, attributeFilter: ["data-mode", "data-phase"] });
-    // On a phone the picture is gone as soon as the loop breaks, so remember the place.
-    new ResizeObserver(() => { if (spot.dataset.place === "center" && graph.checkVisibility()) this.last = this.where(); }).observe(graph);
   }
 
   /** Feel what the picture shows: stuck in a loop, free when it breaks, glad when all is done. */
   follow() {
     const before = this.phase;
     const { phase } = this.graph.dataset;
-    this.moveTo(["loop", "snap"].includes(phase) && this.graph.checkVisibility() ? "center" : "corner");
+    this.moveTo(["loop", "snap"].includes(phase) ? "center" : "corner");
     if (phase === before) return;
     this.phase = phase;
     if (phase === "loop") {
@@ -94,7 +91,7 @@ export class StageMascot extends PageMascot {
   moveTo(place) {
     const { spot } = this;
     if (spot.dataset.place === place) return;
-    const from = spot.dataset.place && (place === "corner" && !this.graph.checkVisibility() ? this.last : this.where());
+    const from = spot.dataset.place && this.where();
     this.travel?.cancel();
     spot.dataset.place = place;
     if (!from || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;

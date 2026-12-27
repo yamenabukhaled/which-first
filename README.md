@@ -88,8 +88,8 @@ npm run e2e
 npm run conformance
 ```
 
-- `e2e` drives real Chrome through the four situations, the partner windows, the validator page, the partners' own pages
-  and the agent chain across two origins.
+- `e2e` drives real Chrome through the four situations, the partner windows, the validator page, the partners' own pages,
+  the agent chain across two origins, and a fifth site that uses our loop-finder.
   A small script plays the AI model, so it proves the wiring, not a real model's answers.
 - `conformance` runs the challenge's own checker on all four sites at once. It needs the
   [agentic-web](https://github.com/cognizant-ai-labs/agentic-web) repository next to this
@@ -104,11 +104,14 @@ sites.config.json          each site's address, local and production
 sites/<name>/              what is unique to a site: site.json (words), requires.json (rules),
                            theme.css, logo.svg and, for a partner, masthead.html (its look)
 sites/which-first/         the hub's page, planner, graph, validator page and agent network
+sites/which-first/bridge/  what other sites may use: the loop-finder, and nothing else
+sites/which-first/examples/  the code that builders copy
 packages/requires-json/    the reusable part: schema, validator, loop-finder, command line tool
 packages/partner-kit/      the page, actions, bridge and agent network the 3 partners share
 packages/site-kit/         styles, assistant section, 404 page and prompt rules all 4 sites share
 vendor/agentify-website/   the challenge's browser runtime and tools, copied unchanged
-scripts/                   build, serve, conformance
+scripts/                   build, serve, conformance, and the test site that calls us
+tests/caller/              that test site, about food stalls. It is never published
 dist/<env>/<name>/         build output: one self-contained static folder per site
 ```
 
@@ -157,6 +160,105 @@ between them:
 ```shell
 npm run check-requires -- sites/palm-bank/requires.json sites/brightgrid/requires.json sites/harbour-lettings/requires.json
 ```
+
+## Use this from your own site
+
+Any website can send the rules of its own offices, about any topic, and get back the loops between
+them, what opens each one, and an order of steps when there is one. We open no address, keep
+nothing, and never see your page.
+
+### From your page, with no AI and no key
+
+Save this as `ask-which-first.js`, next to the `runtime/` folder from the challenge's
+[agentify-website skill](https://github.com/cognizant-ai-labs/agentic-web/tree/main/skills/agentify-website/runtime):
+
+```js
+// Ask Which First? about any offices, from your own page. No AI and no key.
+// Put this file next to the runtime/ folder that every agentified site has.
+import { ActionBridgeClient } from "./runtime/action-transport.js";
+
+/** Call it from a click: the visitor agrees to contact Which First?. */
+export async function askWhichFirst(question, hub = "https://which-first.pages.dev") {
+  const bridge = new ActionBridgeClient(`${hub}/bridge/action-bridge.html`, "Which First?");
+  try {
+    await bridge.connect(); // In a hidden frame. No window opens.
+    return await bridge.request("execute", { name: "find_loops", args: question, requestId: crypto.randomUUID() });
+  } catch (error) {
+    return { ok: false, reason: error.message };
+  } finally {
+    bridge.dispose();
+  }
+}
+```
+
+Then call it from a click, because the visitor agrees to contact us:
+
+```js
+import { askWhichFirst } from "./ask-which-first.js";
+
+document.querySelector("#find-loops").addEventListener("click", async () => {
+  const answer = await askWhichFirst({
+    services: [
+      { office: "Gym", name: "Join", needs: [{ document: "Health check" }], gives: ["Member card"] },
+      {
+        office: "Doctor",
+        name: "Get a health check",
+        needs: [{ document: "Member card", accepts_instead: [{ document: "Passport", condition: "It must be valid." }] }],
+        gives: ["Health check"],
+      },
+    ],
+  });
+  document.querySelector("#answer").textContent = answer.ok ? answer.summary : answer.reason;
+});
+```
+
+- `answer.summary` is a few plain sentences you can show. The rest has names and ids: `loops` (each
+  with `in_words` and `ways_out`), `plan` (an order, or what is missing), `documents_no_office_here_gives`
+  and `maybe_the_same_document`. "No loop" is only as good as the names, so show those two as well.
+- You can also send `held` (documents the visitor has) and `goals` (documents they want), as lists of
+  names, and `files`, a list of `requires.json` texts, instead of `services` or next to them.
+- `owed_within_days` on a substitute means that the first document must still come within that many days.
+- When something is wrong you get `ok: false` and a `reason` that names it. The limits are 20 offices,
+  40 services, 100 documents and 64 KB.
+
+### From your assistant
+
+Our network is `https://which-first.pages.dev/which_first`. Add these lines:
+
+```text
+In agent-manifest.json, next to your other partners:
+  "allowed_peers": ["https://which-first.pages.dev"]
+
+In your network's .hocon file:
+  "link_labels": { "https://which-first.pages.dev/which_first": "Which First?" }
+
+In the "tools" of the agent that may ask us:
+  "https://which-first.pages.dev/which_first"
+
+In that agent's instructions:
+  - For loops in paperwork, or what to do first, ask which_first. Put the
+    question first, then each office: what it needs, accepts instead (with
+    any condition and deadline) and gives. Report its answer.
+```
+
+Your visitor sees a consent card with the first 140 characters of the request. Our agent then runs in
+their browser, on their key, and gets the request and nothing else. Its only tool is the same
+loop-finder, so it cannot contact this demo's bank, utility or landlord.
+
+If your page sends a Content-Security-Policy, add `https://which-first.pages.dev` to `connect-src` and
+`frame-src`.
+
+### See it work from another site
+
+`tests/caller/` is a made-up guide to opening a food stall. It is only for testing and is not one of
+the four published sites.
+
+```shell
+npm run caller
+```
+
+Open http://[::1]:8084/ and use the buttons. `npm run caller:live` starts the same site against
+the live hub.
 
 ## Put it online
 

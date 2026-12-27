@@ -1,7 +1,7 @@
 {
   "kind": "hub",
   "brand": "Which First?",
-  "network": "which_first",
+  "network": "which_first_page",
   "frontAgent": "which_first_guide",
   "primary": "#111113",
   "fonts": [
@@ -16,6 +16,14 @@
     "Ask Palm Bank what it accepts instead of a utility bill.",
     "Which visa do I need?"
   ],
+  "forOtherSites": {
+    "network": "which_first",
+    "frontAgent": "loop_guide",
+    "description": "Send the rules of any offices, and get back the loops between them, what opens each one, and the order of steps.",
+    "sampleQueries": [
+      "Is there a loop, and what opens it? Gym: needs a doctor's note, gives a member card. Doctor: needs a member card or a passport, gives a doctor's note."
+    ]
+  },
   "pages": {
     "index.html": {
       "askIntro": "The planner works without AI. The assistant answers your questions and can ask an office about exceptions.",

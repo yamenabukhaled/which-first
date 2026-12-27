@@ -45,7 +45,7 @@ button.quiet:disabled { opacity: 0.45; }
 .site-header nav { display: flex; gap: 4px; margin-right: auto; }
 .site-header nav a { padding: 5px 10px; border-radius: 8px; color: var(--ink-3); font-size: 0.9rem; font-weight: 500; text-decoration: none; transition: color 140ms ease, background-color 140ms ease; }
 .site-header nav a[aria-current] { color: var(--ink); }
-.pill-button { display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px 8px 13px; border-radius: 99px; font-size: 0.9rem; }
+.pill-button { white-space: pre; display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px 8px 13px; border-radius: 99px; font-size: 0.9rem; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: rgb(255 255 255 / 38%); transition: background-color 200ms ease; }
 body:has(#assistant-status[data-state="ready"]) .status-dot { background: #3ddc97; box-shadow: 0 0 0 3px rgb(61 220 151 / 22%); }
 .site-footer { padding: 4px 24px 24px; text-align: center; color: var(--ink-3); font-size: 0.82rem; }
@@ -162,7 +162,7 @@ body:has(#assistant-status[data-state="ready"]) .status-dot { background: #3ddc9
 .node .halo { fill: none; stroke: none; }
 .node .title { font-size: 14.5px; font-weight: 700; letter-spacing: -0.01em; fill: var(--ink); }
 .node .subtitle { font-size: 12.5px; font-weight: 500; fill: var(--ink-3); }
-.node .caption { paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; pointer-events: none; }
+.node .caption .outline { fill: #fff; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; }
 .node .letter-back { fill: var(--ink-2); }
 .node .letter { font-size: 17px; font-weight: 700; fill: #fff; }
 .node.waiting .box { stroke: rgb(200 30 58 / 45%); }
@@ -206,9 +206,12 @@ body:has(#assistant-status[data-state="ready"]) .status-dot { background: #3ddc9
 @keyframes travel { to { stroke-dashoffset: -36; } }
 @keyframes halo { 0%, 100% { opacity: 0.05; } 50% { opacity: 0.16; } }
 
-.glance { position: absolute; z-index: 5; width: 270px; padding: 13px 15px; border-radius: 14px; background: rgb(255 255 255 / 94%); backdrop-filter: blur(12px); box-shadow: var(--lift-3); font-size: 0.86rem; pointer-events: none; opacity: 0; transform: translateY(4px) scale(0.98); transition: opacity 120ms ease, transform 150ms var(--ease-out); }
+.glance { position: absolute; z-index: 5; width: 270px; padding: 13px 15px; border-radius: 14px; background: rgb(255 255 255 / 94%); backdrop-filter: blur(12px); box-shadow: var(--lift-3); font-size: 0.86rem; pointer-events: none; opacity: 0; transform: translateY(4px) scale(0.98); transition: opacity 120ms ease, transform 150ms var(--ease-out), left 0s 150ms; }
+/* Hidden, it waits at the edge. Its last place could be outside a page that got narrower, and widen it. */
+.glance:not(.shown) { left: 0 !important; }
+@media (hover: none) { .glance { display: none; } } /* It is for pointing. A tap would only make it flash. */
 .glance[data-side="below"] { transform: translateY(-4px) scale(0.98); }
-.glance.shown { opacity: 1; transform: none; transition-delay: 90ms; }
+.glance.shown { opacity: 1; transform: none; transition-delay: 90ms, 90ms, 0s; }
 .glance :is(p, ul) { margin: 0; }
 .glance ul { padding: 0; list-style: none; }
 .glance li { position: relative; padding-left: 18px; }
@@ -715,6 +718,8 @@ button.error-text { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 7px
 .reference { margin-bottom: 14px; padding: 4px 6px; color: var(--ink-2); font-size: 0.92rem; }
 .reference .docs { margin-top: 12px; color: var(--ink); }
 .docs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.docs pre { margin: 10px 0; padding: 12px 14px; overflow-x: auto; border-radius: 10px; background: rgb(17 17 19 / 5%); font: 12.5px/1.55 var(--mono); }
+.docs section { min-width: 0; } /* So that a long line of code scrolls inside its box. */
 .docs table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .docs :is(th, td) { text-align: left; vertical-align: top; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 900px) {
@@ -787,19 +792,62 @@ button.error-text { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 7px
   .small-print { margin-left: 0; }
 }
 @media (max-width: 760px) {
-  /* The cards stack here, so a line above them would not match. */
-  .steps { grid-template-columns: 1fr; }
-  .graph:is([data-mode="path"], [data-mode="owed"], [data-mode="done"]) { display: none; }
-  /* Below "Copy plan", beside the headline. */
-  .on-stage[data-place="corner"] { right: 32px; top: 58px; }
-  .stage:has([data-place="corner"]) .verdict { padding-right: 116px !important; min-height: 100px; align-content: start; }
-  .stage:has(.graph[data-mode="path"]) .verdict, .stage:has(.graph[data-mode="path"]) ~ .steps .step { opacity: 1 !important; transform: none !important; }
-  .site-header { gap: 10px; padding: 0 14px; }
-  .site-header nav a { padding: 5px 6px; }
+  main { padding-inline: 14px; }
+  .site-header { gap: 8px; padding: 0 14px; }
+  .site-header nav { gap: 0; }
+  .site-header nav a { padding: 10px 8px; }
+  .gate { padding: 28px 0 20px; }
+  .gate :is(h1, h1 span, .promise) { text-wrap: balance; }
+  .privacy { padding-inline: 8px; }
+
+  /* All four situations in view. Reset comes last, so nothing moves when it appears. */
+  .toolbar { display: contents; }
+  .segments { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; }
+  .segment { min-height: 42px; padding: 7px 6px; }
+  #reset { order: 1; justify-self: center; }
+
+  .dock { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 10px 16px 16px; }
+  .dock h2 { align-self: center; }
+  #edit-documents { grid-area: 1 / 2; margin: 0 -10px 0 0; }
+  #checklist, .kept-here { grid-column: 1 / -1; }
   .dock fieldset { flex-direction: column; align-items: start; gap: 6px; }
-  .unlocks { margin-left: 0; }
+  .dock legend { margin-bottom: 6px; }
+  .dock fieldset + fieldset { margin-top: 8px; }
+  .chip { min-height: 38px; padding-right: 14px; }
+  :is(#edit-documents, #reset, .copy-plan, .site-footer .quiet) { min-height: 40px; padding-inline: 10px; }
+
+  /* The cards stack here, so graph-view.js folds the picture away once the loop is broken. What is
+     left is the headline with the mascot beside it, on plain white: the dots belong to the picture. */
+  .stage { padding: 16px 0 4px; }
+  .stage .verdict { padding: 0 18px 10px; text-wrap: balance; }
+  /* The same room before and after the mascot arrives, so the words never wrap anew. */
+  .stage:has(> .copy-plan:not([hidden])) .verdict, .stage:has([data-place="corner"]) .verdict { padding-right: 90px !important; min-height: 62px; align-content: start; }
+  .stage:has(.graph:is([data-phase="path"], [data-phase="owed"], [data-phase="done"])) { background-image: none; }
+  .graph { margin-top: 0; }
+  .stage .graph svg { overflow: hidden; } /* While it folds away, nothing slides over the first card. */
+  .on-stage[data-place="center"] { bottom: 130px; }
+  .on-stage[data-place="corner"] { right: 20px; top: 14px; }
+  .copy-plan { position: static; margin: -6px 0 4px 8px; }
+
+  .steps { grid-template-columns: minmax(0, 1fr); }
+  .step { padding: 16px; }
+  .step :is(.confirm, .step-confirmed), .owed-note .bring { min-height: 46px; }
+  .small-print { margin-block: -8px 8px; }
+  .small-print summary { padding-block: 6px; }
+
+  .blocked { padding: 16px; }
+  .unlocks { display: grid; width: 100%; margin-left: 0; }
+  .unlock { min-height: 46px; }
+  .loop-details summary { padding: 8px 0 8px 20px; text-indent: -18px; }
+  .loop-details :is(ol, ul) { padding-left: 24px; }
+  .toast { left: 14px; right: 14px; bottom: 14px; width: auto; max-width: none; transform: translateY(16px); }
+  .toast.shown { transform: none; }
+  /* The drawer comes from below. Waiting beside the page, it could make a phone's page wider. */
+  .drawer { transform: translateY(calc(100% + 40px)); }
 }
 @media (max-width: 480px) { .site-header .brand { font-size: 0; gap: 0; } }
+@media (max-width: 360px) { .pill-button .long { display: none; } }
+@media (max-width: 342px) { .on-stage[data-place="center"] { bottom: 150px; } } /* The label below it is higher here: see smallRingPose(). */
 
 /* Less motion: nothing travels or loops. Short fades stay, because they explain changes. */
 @media (prefers-reduced-motion: reduce) {

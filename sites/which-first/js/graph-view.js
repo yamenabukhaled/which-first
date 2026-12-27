@@ -8,6 +8,9 @@ import { edgeKey } from "./graph-scene.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const NODE_HEIGHT = 60;
+const EMBLEM = 60; // The width of an office without its name inside.
+const UNCUT = 9999; // More room than any name below an office needs.
+const SMALL = 500; // A picture narrower than this has no room for names inside the boxes.
 const REACH = 130; // How far an office can be dragged from its place, in pixels.
 export const MOVE_TIME = 520; // From one line to another, in milliseconds. The step cards use it too.
 const LANE = 26; // How far above the offices an owed document travels back.
@@ -29,14 +32,51 @@ const cut = (text, length) => (text.length > length ? `${text.slice(0, Math.max(
 
 // ---- Poses -------------------------------------------------------------------------
 
+/** Do the step cards stand below each other? The same width as in theme.css. */
+const cardsStack = () => matchMedia("(max-width: 760px)").matches;
+
+/** Points around a ring, clockwise from the top. Two points sit side by side. */
+function ringPoints(count) {
+  const start = count === 2 ? Math.PI : -Math.PI / 2;
+  return Array.from({ length: count }, (_, i) => ({ x: Math.cos(start + (2 * Math.PI * i) / count), y: Math.sin(start + (2 * Math.PI * i) / count) }));
+}
+
+/** The ring on a phone: emblems with their names below, so that names are not cut. */
+function smallRingPose({ nodes, edges }, width) {
+  const count = nodes.length;
+  const points = ringPoints(count);
+  const spread = Math.min(150, width / 2 - 72); // Leaves room for half a name at each side.
+  const widest = Math.max(...points.map((point) => Math.abs(point.x))) || 1;
+  const [low, high] = [Math.min(...points.map((point) => point.y)), Math.max(...points.map((point) => point.y))];
+  const flat = high - low < 0.01; // One or two offices.
+  const [top, bottom] = flat ? [124, 124] : [38, count === 3 ? 250 : 300];
+  const fit = count === 5 ? 116 : 138; // The longest name, in pixels.
+  const places = new Map(nodes.map((node, i) => [node.id, {
+    x: width / 2 + (points[i].x / widest) * spread,
+    y: flat ? top : mix(top, bottom, (points[i].y - low) / (high - low)),
+    w: EMBLEM, r: 16, text: 0, below: 1, fit, opacity: 1,
+  }]));
+  return {
+    height: bottom + (count === 2 ? 122 : nodes.some((node) => node.caption ?? node.subtitle) ? 84 : 66),
+    nodes: places,
+    edges: new Map(edges.map((edge) => {
+      const [a, b] = [places.get(edge.from), places.get(edge.to)];
+      // Names stand below the two lowest offices, so the arrow between them is straight, with its label above.
+      const lowest = !flat && Math.min(a.y, b.y) > bottom - 1;
+      const lift = lowest ? (Math.abs(a.x - b.x) < 170 ? -56 : -34) : 0;
+      return [edgeKey(edge), { bend: lowest || count === 1 ? 0 : flat ? 86 : 38, lift, gap: 0, lane: 0, opacity: 1 }];
+    })),
+  };
+}
+
 /** Nodes around a ring, clockwise from the top. */
 function ringPose({ nodes, edges }, width) {
   const count = nodes.length;
+  if (width < SMALL && count <= 5) return smallRingPose({ nodes, edges }, width);
   const bend = count === 1 ? 0 : width < 700 ? 52 : 34; // On a narrow graph, labels go below the nodes.
   const height = (count > 5 ? 390 : window.innerHeight < 800 ? 236 : 300) + bend;
   const w = Math.max(56, Math.min(236, width * (count > 5 ? 0.24 : 0.33)));
-  const start = count === 2 ? Math.PI : -Math.PI / 2; // Two nodes sit side by side.
-  const points = nodes.map((_, i) => ({ x: Math.cos(start + (2 * Math.PI * i) / count), y: Math.sin(start + (2 * Math.PI * i) / count) }));
+  const points = ringPoints(count);
   const spread = Math.min(360, width / 2 - w / 2 - 14);
   const widest = Math.max(...points.map((point) => Math.abs(point.x))) || 1;
   const [low, high] = [Math.min(...points.map((point) => point.y)), Math.max(...points.map((point) => point.y))];
@@ -46,7 +86,7 @@ function ringPose({ nodes, edges }, width) {
     nodes: new Map(nodes.map((node, i) => [node.id, {
       x: width / 2 + (points[i].x / widest) * spread,
       y: high - low < 0.01 ? height * 0.6 : mix(top, bottom, (points[i].y - low) / (high - low)),
-      w, r: 16, text: 1, below: 0, opacity: 1,
+      w, r: 16, text: 1, below: 0, fit: UNCUT, opacity: 1,
     }])),
     edges: new Map(edges.map((edge) => [edgeKey(edge), { bend, lift: 0, gap: 0, lane: 0, opacity: 1 }])),
   };
@@ -63,7 +103,7 @@ function linePose({ nodes, edges }, width) {
   const y = (skips ? 78 : 50) + promises.length * LANE;
   return {
     height: y + (nodes.some((node) => node.caption ?? node.subtitle) ? 84 : 66),
-    nodes: new Map(nodes.map((node, i) => [node.id, { x: column * (i + 0.5) - COLUMN_GAP / 2, y, w: 60, r: 16, text: 0, below: 1, opacity: 1 }])),
+    nodes: new Map(nodes.map((node, i) => [node.id, { x: column * (i + 0.5) - COLUMN_GAP / 2, y, w: EMBLEM, r: 16, text: 0, below: 1, fit: UNCUT, opacity: 1 }])),
     edges: new Map(edges.map((edge) => {
       if (edge.promise) return [edgeKey(edge), { bend: 0, lift: 0, gap: 0, lane: LANE * (promises.indexOf(edge) + 1) + (skips ? 28 : 0), opacity: 1 }];
       const neighbors = place.get(edge.to) - place.get(edge.from) === 1;
@@ -77,12 +117,17 @@ function rowPose({ nodes }, width) {
   const column = width / Math.max(1, nodes.length);
   return {
     height: 108,
-    nodes: new Map(nodes.map((node, i) => [node.id, { x: column * (i + 0.5), y: 50, w: Math.max(56, Math.min(236, column - 12)), r: 16, text: 1, below: 0, opacity: 1 }])),
+    nodes: new Map(nodes.map((node, i) => [node.id, { x: column * (i + 0.5), y: 50, w: Math.max(56, Math.min(236, column - 12)), r: 16, text: 1, below: 0, fit: UNCUT, opacity: 1 }])),
     edges: new Map(),
   };
 }
 
-const POSES = { loop: ringPose, path: linePose, owed: linePose, done: linePose, stuck: rowPose };
+/** Where the cards stack, a line would not stand above them. So the picture folds away and leaves the cards. */
+function lineOrNothing(picture, width) {
+  return cardsStack() ? { height: 0, nodes: new Map(), edges: new Map() } : linePose(picture, width);
+}
+
+const POSES = { loop: ringPose, path: lineOrNothing, owed: lineOrNothing, done: lineOrNothing, stuck: rowPose };
 
 /**
  * The pose between two poses. Things in only one of them fade in place: the old ones leave
@@ -284,14 +329,13 @@ export class GraphView {
       parts.action.textContent = node.subtitle;
       // The same words in the same font as inside the box, so draw() knows how much fits there.
       parts.letterWidths = [parts.name, parts.action].map((text) => (text.getComputedTextLength() / text.textContent.length) || 7);
-      parts.action.textContent = node.caption ?? node.subtitle; // What is really shown below the emblem.
     }
     for (const edge of picture.edges) {
       const key = edgeKey(edge);
       if (!this.edges.has(key)) this.edges.set(key, this.makeEdge(edge));
       const parts = this.edges.get(key);
       parts.promise = Boolean(edge.promise); // The arrow that snapped comes back as one.
-      parts.text.textContent = cut(edge.label, 32);
+      this.writeLabel(parts, cut(edge.label, 32));
     }
     for (const [key, parts] of this.edges) {
       const state = parts.promise ? "promise" : broken.includes(key) ? "broken" : tone === "loop" ? "waiting" : "flowing";
@@ -327,9 +371,11 @@ export class GraphView {
     make("circle", { r: 11 }, badgeGroup);
     const badge = make("text", { y: 4.5, "text-anchor": "middle" }, badgeGroup);
     const caption = make("g", { class: "caption" }, group); // Shown instead of the text inside.
-    const name = make("text", { class: "title", y: NODE_HEIGHT / 2 + 22, "text-anchor": "middle" }, caption);
-    const action = make("text", { class: "subtitle", y: NODE_HEIGHT / 2 + 40, "text-anchor": "middle" }, caption);
-    return { place, group, halo, box, logo, title, subtitle, badge, badgeGroup, caption, name, action, info: node };
+    // Each line is there twice: its white outline, then the words. As one element, Safari lets the outline of a letter cover the letter before it.
+    const line = (kind, y) => ["outline ", ""].map((outline) => make("text", { class: outline + kind, y: NODE_HEIGHT / 2 + y, "text-anchor": "middle" }, caption));
+    const [nameOutline, name] = line("title", 22);
+    const [actionOutline, action] = line("subtitle", 40);
+    return { place, group, halo, box, logo, title, subtitle, badge, badgeGroup, caption, name, nameOutline, action, actionOutline, info: node };
   }
 
   makeEdge(edge) {
@@ -338,17 +384,31 @@ export class GraphView {
     const pulse = make("path", { class: "pulse" }, group);
     const head = make("path", { class: "head", d: "M1 0L-9 -6L-9 6Z" }, group);
     const label = make("g", { class: "edge-label" }, this.labelLayer); // The class sets the font measured below.
-    const back = make("rect", { height: 24, y: -12, rx: 12 }, label);
-    const text = make("text", { y: 4, "text-anchor": "middle" }, label, cut(edge.label, 32));
-    const parts = { group, line, pulse, head, label, back, text, from: edge.from, to: edge.to };
-    GraphView.fitLabel(parts);
-    return parts;
+    const back = make("rect", { rx: 12 }, label);
+    const text = make("text", { y: 4, "text-anchor": "middle" }, label);
+    return { group, line, pulse, head, label, back, text, wide: 0, from: edge.from, to: edge.to };
   }
 
-  static fitLabel({ back, text }) {
-    const wide = (text.getComputedTextLength() || text.textContent.length * 6.6) + 22;
-    back.setAttribute("width", wide);
-    back.setAttribute("x", -wide / 2);
+  /** A document's name on its arrow. In a small picture a long one takes two lines. */
+  writeLabel({ text }, words) {
+    const fromMiddle = (index) => Math.abs(index - words.length / 2);
+    const [space] = [...words.matchAll(/ /g)].map((match) => match.index).sort((a, b) => fromMiddle(a) - fromMiddle(b));
+    if (this.width >= SMALL || words.length < 15 || !space) {
+      text.textContent = words;
+      return;
+    }
+    text.replaceChildren();
+    make("tspan", { x: 0, y: -4 }, text, words.slice(0, space));
+    make("tspan", { x: 0, y: 12 }, text, words.slice(space + 1));
+  }
+
+  /** Make the label's background as large as its words. */
+  static fitLabel(parts) {
+    const { back, text } = parts;
+    const lines = text.children.length ? [...text.children] : [text];
+    parts.wide = Math.max(...lines.map((line) => line.getComputedTextLength() || line.textContent.length * 6.6)) + 22;
+    const height = lines.length > 1 ? 40 : 24;
+    for (const [name, value] of Object.entries({ width: parts.wide, x: -parts.wide / 2, height, y: -height / 2 })) back.setAttribute(name, value);
   }
 
   /** Mark one node and its arrows. Null marks nothing. */
@@ -443,6 +503,7 @@ export class GraphView {
   draw(pose) {
     this.svg.setAttribute("viewBox", `0 0 ${this.width} ${pose.height}`);
     this.svg.style.height = `${pose.height}px`;
+    this.svg.style.visibility = pose.height ? "" : "hidden"; // Folded away, it must not catch a tap.
     const places = new Map([...pose.nodes].map(([id, at]) => {
       const offset = this.offsets.get(id);
       return [id, offset ? { ...at, x: at.x + offset.x, y: at.y + offset.y } : at];
@@ -453,6 +514,10 @@ export class GraphView {
       parts.place.setAttribute("transform", `translate(${at.x} ${at.y})`);
       parts.place.style.opacity = at.opacity;
       parts.caption.style.opacity = at.below;
+      parts.name.textContent = cut(parts.info.title, Math.floor(at.fit / parts.letterWidths[0]));
+      parts.action.textContent = cut(parts.info.caption ?? parts.info.subtitle, Math.floor(at.fit / parts.letterWidths[1])); // Shown below the emblem.
+      parts.nameOutline.textContent = parts.name.textContent;
+      parts.actionOutline.textContent = parts.action.textContent;
       const left = -at.w / 2;
       for (const [rect, extra] of [[parts.box, 0], [parts.halo, 6]]) {
         rect.setAttribute("x", left - extra);
@@ -480,7 +545,11 @@ export class GraphView {
       parts.line.setAttribute("d", shape.line(at.gap));
       parts.pulse.setAttribute("d", shape.line(at.gap));
       parts.head.setAttribute("transform", `translate(${shape.head.x} ${shape.head.y}) rotate(${shape.head.angle})`);
-      parts.label.setAttribute("transform", `translate(${shape.middle.x} ${shape.middle.y + at.lift}) scale(${1 + at.gap * 0.15})`);
+      const size = 1 + at.gap * 0.15;
+      // In a small picture a long label could reach over the edge.
+      const room = Math.min(this.width / 2, (parts.wide * size) / 2 + 4);
+      const x = this.width < SMALL ? Math.min(this.width - room, Math.max(room, shape.middle.x)) : shape.middle.x;
+      parts.label.setAttribute("transform", `translate(${x} ${shape.middle.y + at.lift}) scale(${size})`);
     }
   }
 

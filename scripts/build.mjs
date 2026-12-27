@@ -70,6 +70,16 @@ async function buildSite(name) {
     editor_rules: rules.grounding_rules.replaceAll("@@readTool@@", "website_get_offices"),
     sampleQueries: JSON.stringify(site.sampleQueries),
     linkLabels: JSON.stringify(Object.fromEntries(partners.map((partner) => [partner.network, partner.name]))),
+    // The network that other sites call: its own rules name its own tool.
+    loop_rules: rules.grounding_rules.replaceAll("@@readTool@@", "website_find_loops"),
+    otherDescription: site.forOtherSites?.description,
+    otherSampleQueries: JSON.stringify(site.forOtherSites?.sampleQueries),
+    // The code for builders on the validator page, straight from the files that the tests run.
+    ...(site.kind === "hub" ? {
+      exampleAsk: await example(name, "ask-which-first.js"),
+      exampleClick: await example(name, "on-click.js"),
+      exampleAgent: await example(name, "agent-lines.txt"),
+    } : {}),
     exceptionDeskTools: JSON.stringify(["website_get_plan", ...partners.map((partner) => partner.network)]),
     host: new URL(origins[name]).host,
     hubOrigin: origins[names.find((other) => sites[other].kind === "hub")],
@@ -94,7 +104,8 @@ async function buildSite(name) {
   // These are now part of the files above.
   for (const file of ["site.json", "network.hocon", "theme.css", "partner.css", "masthead.html", "assistant-section.html"]) await rm(path.join(out, file), { force: true });
   await writeFile(path.join(out, "agent-manifest.json"), toJson(makeManifest(site, partners)));
-  await writeFile(path.join(out, "links.json"), toJson({ version: 1, networks: { [site.network]: {} } }));
+  const published = [site.network, ...(site.forOtherSites ? [site.forOtherSites.network] : [])];
+  await writeFile(path.join(out, "links.json"), toJson({ version: 1, networks: Object.fromEntries(published.map((network) => [network, {}])) }));
   await writeFile(path.join(out, "site-config.js"), siteConfig(site, partners));
   await writeFile(path.join(out, "_headers"), headers(site, partners));
   if (site.kind === "partner") {
@@ -104,6 +115,30 @@ async function buildSite(name) {
 
   // 3. Let the skill's own builder write and check the published network and the bridge.
   await run([path.join(VENDOR, "scripts", "build_network.mjs"), hocon, "--manifest", path.join(out, "agent-manifest.json")], name);
+  if (site.forOtherSites) await buildForOtherSites(name, site, words, out);
+}
+
+/**
+ * The hub publishes a second network, for other sites. The skill's builder checks only the first
+ * network of a manifest, so this one is built in a folder of its own, with a manifest that has
+ * nothing else, and then moved next to the first.
+ */
+async function buildForOtherSites(name, site, words, out) {
+  const folder = path.join(out, "for-other-sites");
+  const { network } = site.forOtherSites;
+  await mkdir(folder);
+  await writeFile(path.join(folder, `${network}.hocon`), fill(await read(path.join(out, "network-for-other-sites.hocon")), words));
+  await writeFile(path.join(folder, "agent-manifest.json"), toJson(makeManifest({ ...site, ...site.forOtherSites, forOtherSites: undefined, agentTools: ["find_loops"] }, [])));
+  await run([path.join(VENDOR, "scripts", "build_network.mjs"), path.join(folder, `${network}.hocon`), "--manifest", path.join(folder, "agent-manifest.json"), "--runtime", path.join(VENDOR, "runtime")], `${name}, for other sites`);
+  for (const file of [`${network}.hocon`, `${network}.network.json`]) await cp(path.join(folder, file), path.join(out, file));
+  await rm(folder, { recursive: true });
+  await rm(path.join(out, "network-for-other-sites.hocon"));
+}
+
+/** An example file, as text that is safe inside a page. */
+async function example(name, file) {
+  const text = (await read(at("sites", name, "examples", file))).trim();
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
 async function partnerEntry(name) {
@@ -176,17 +211,19 @@ function siteConfig(site, partners) {
 
 function makeManifest(site, partners) {
   const { network, frontAgent } = site;
+  // The first network runs on our own page. The second, on the hub only, is for other sites.
+  const published = [site, ...(site.forOtherSites ? [site.forOtherSites] : [])];
   const router = "https://api.otari.ai/api/v1";
   return {
     brand: site.brand,
-    networks: [{
-      name: network,
-      front_man: frontAgent,
-      hocon: `./${network}.network.json`,
-      description: site.description,
+    networks: published.map((item) => ({
+      name: item.network,
+      front_man: item.frontAgent,
+      hocon: `./${item.network}.network.json`,
+      description: item.description,
       tags: ["agentified-website", "requires-json"],
-      sample_queries: site.sampleQueries,
-    }],
+      sample_queries: item.sampleQueries,
+    })),
     llm_router: { base_url: router, mock: false, byok_router: router },
     allowed_peers: partners.map((partner) => partner.origin),
     peer_policy: {
@@ -206,7 +243,7 @@ function makeManifest(site, partners) {
     theme: { primary: site.primary },
     linking: {
       protocol: "nsdeploy-link/v1",
-      exports: [{ network, front_man: frontAgent, aliases: [network, frontAgent], url: network }],
+      exports: published.map((item) => ({ network: item.network, front_man: item.frontAgent, aliases: [item.network, item.frontAgent], url: item.network })),
       imports: [],
       link_updates: { mode: "browser-local" },
     },
@@ -222,9 +259,9 @@ function makeManifest(site, partners) {
       version: 1,
       module: "./site-actions.js",
       bridge: "./bridge/action-bridge.html",
-      agentTools: site.kind === "hub"
-        ? ["get_plan", "try_plan", "update_checklist", "get_offices", "save_office", "change_rule"]
-        : ["get_requirements", "check_documents", "confirm_service"],
+      agentTools: site.agentTools || (site.kind === "hub"
+        ? ["get_plan", "try_plan", "update_checklist", "get_offices", "save_office", "change_rule", "find_loops"]
+        : ["get_requirements", "check_documents", "confirm_service"]),
     },
   };
 }
@@ -241,7 +278,7 @@ async function styles(site, out) {
 
 /** Netlify and Cloudflare Pages read this file. scripts/serve.mjs applies it locally too. */
 function headers(site, partners) {
-  const open = ["agent-manifest.json", `${site.network}.network.json`, "links.json", "agent-mcp.json",
+  const open = ["agent-manifest.json", `${site.network}.network.json`, ...(site.forOtherSites ? [`${site.forOtherSites.network}.network.json`] : []), "links.json", "agent-mcp.json",
     ".well-known/nsdeploy.json", ".well-known/nsdeploy-agent.json",
     site.kind === "hub" ? "requires.schema.json" : "requires.json"];
   const frames = partners.map((partner) => partner.origin).join(" ") || "'none'";
@@ -275,7 +312,8 @@ function run(args, label) {
     child.on("close", (code) => {
       if (code !== 0) reject(new Error(`${label}: the network build failed.\n${output}`));
       else {
-        for (const line of output.split("\n")) if (/warning/i.test(line)) console.log(`${label}: ${line.trim()}`);
+        // The network for other sites answers in plain text on purpose, so it has no "cruse" block.
+        for (const line of output.split("\n")) if (/warning/i.test(line) && !line.includes(`No "cruse" block`)) console.log(`${label}: ${line.trim()}`);
         resolve();
       }
     });

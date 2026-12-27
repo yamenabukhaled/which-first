@@ -4,7 +4,8 @@
 //
 // Part 1 uses no AI at all. Part 2 runs the real agent networks across two origins, with a
 // small scripted model in place of a paid one. So it proves the wiring, the consent card
-// and the windows, not how well a real model follows the instructions.
+// and the windows, not how well a real model follows the instructions. The "caller" part starts
+// its own fifth site, Stallwise, which calls the hub from outside (scripts/caller.mjs).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -14,10 +15,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
+import { buildCaller } from "../scripts/caller.mjs";
+import { serveFolder } from "../scripts/static-server.mjs";
+import { QUESTIONS } from "./caller/stall-rules.js";
 
-// The planner (parts 1 and 2), the validator (part 3) and the offices' own pages (part 4) need
-// nothing from each other, so they run side by side, each in its own Chrome. "npm run e2e validator" runs only that one.
-const PARTS = ["planner", "validator", "partners"];
+// The planner (parts 1 and 2), the validator (part 3), the offices' own pages (part 4) and another
+// site that calls the hub (part 5) need nothing from each other, so they run side by side, each in its own Chrome. "npm run e2e validator" runs only that one.
+const PARTS = ["planner", "validator", "partners", "caller"];
 const part = process.argv[2];
 if (!part) {
   const codes = await Promise.all(PARTS.map((name) => new Promise((resolve) => {
@@ -30,6 +34,7 @@ if (!PARTS.includes(part)) throw new Error(`Unknown part "${part}". Use ${PARTS.
 const origins = JSON.parse(await readFile(new URL("../sites.config.json", import.meta.url), "utf8"))[process.env.SITES_ENV || "local"];
 const HUB = origins["which-first"];
 const BANK = origins["palm-bank"];
+const STALLWISE = "http://[::1]:8085"; // Not the port of "npm run caller", which may be running.
 const FAKE_KEY = "test-key-not-real-1234567890";
 const chromePath = [
   process.env.CHROME,
@@ -130,6 +135,32 @@ async function closeDrawer(tab) {
   await tab.until(DRAWER_CLOSED, "the assistant's drawer to close");
 }
 
+const FIT = "document.documentElement.scrollWidth <= document.documentElement.clientWidth";
+
+/** The planner on a phone: nothing sticks out, names are whole, and the picture folds away once the loop breaks. */
+async function checkPhone(tab) {
+  // Looks at every part of the picture, because a phone widens the whole page for one that sticks out.
+  const OUTSIDE = `[...document.querySelectorAll("#workspace *, .site-header *")].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest(".visually-hidden"))
+    .filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); }).map((e) => e.textContent.trim().slice(0, 40) || e.tagName)`;
+  const phase = (name) => `document.querySelector("#graph").dataset.phase === "${name}"`;
+  for (const width of [390, 320]) {
+    await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 664, deviceScaleFactor: 2, mobile: true });
+    await tab.click(`document.querySelectorAll("#presets .segment")[0]`);
+    await tab.until(phase("loop"));
+    await sleep(900); // The ring has arrived.
+    assert.deepEqual(await tab.run(OUTSIDE), [], `The loop sticks out at ${width}px.`);
+    const names = await tab.run(`[...document.querySelectorAll("#graph .caption .title:not(.outline)")].map((e) => e.textContent)`);
+    assert.deepEqual(names.sort(), ["BrightGrid Utilities", "Harbour Lettings", "Palm Bank"]);
+    await tab.click(`document.querySelectorAll("#presets .segment")[1]`);
+    await tab.until(phase("snap"), "the loop to break on a phone too");
+    await tab.until(`${phase("path")} && document.querySelector("#graph").offsetHeight === 0`, "the picture to fold away");
+    await tab.until(`!document.querySelector(".on-stage").getAnimations().length`);
+    assert.deepEqual(await tab.run(OUTSIDE), [], `The plan sticks out at ${width}px.`);
+    assert.equal(await tab.run(FIT), true, `The planner scrolls sideways at ${width}px.`);
+  }
+  await tab.send("Emulation.clearDeviceMetricsOverride");
+}
+
 const button = (text, scope = "document") => `[...${scope}.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(text)})`;
 
 async function targets(port) {
@@ -156,6 +187,10 @@ const POST_OFFICE = { requires_version: 1, organization: { id: "post_office", na
 
 const FORGED = "PB-ZZZ999"; // A reference no office ever gave.
 
+// What Stallwise's assistant asks the hub, and what the hub's guide makes of it.
+const STALL_QUESTION = Object.values(QUESTIONS)[0];
+const STALL_REQUEST = "Is there a loop, and what opens it? Night Market: needs Insurance certificate, gives Pitch number. Stall Insurance: needs Kitchen pass and Photo ID, gives Insurance certificate. Clean Plate: needs Pitch number, or Shared kitchen contract (names you, pitch number within 30 days), gives Kitchen pass.";
+
 // ---- the scripted model: decides from the agent's instructions and its last tool result
 function scriptedReply({ messages, tools = [] }) {
   const system = String(messages.find((message) => message.role === "system")?.content);
@@ -164,6 +199,21 @@ function scriptedReply({ messages, tools = [] }) {
     assert.ok(tools.some((tool) => tool.function.name === name), `${name} was not offered. Offered: ${tools.map((tool) => tool.function.name)}`);
     return { call: { name, args } };
   };
+  if (system.includes("on the Stallwise website")) {
+    if (!results.length) return call("website_get_stall_rules", {});
+    if (results.length === 1) return call("which_first", { request: STALL_REQUEST });
+    return { text: `Stallwise says: ${results.at(-1).content}` };
+  }
+  if (tools.some((tool) => tool.function.name === "website_find_loops")) {
+    // The hub's loop guide, called from Stallwise. It must get this one tool, so it cannot reach
+    // the demo offices, and the request alone.
+    assert.ok(system.includes("loop-finder of the Which First? website"));
+    assert.deepEqual(tools.map((tool) => tool.function.name), ["website_find_loops"]);
+    assert.equal(messages.filter((message) => message.role === "user").length, 1);
+    assert.equal(messages.findLast((message) => message.role === "user").content, STALL_REQUEST);
+    if (!results.length) return call("website_find_loops", STALL_QUESTION);
+    return { text: `Which First? found: ${JSON.parse(results.at(-1).content).result.summary}` };
+  }
   if (system.includes("on the Palm Bank website")) {
     if (!results.length) return call("website_confirm_service", { service_id: "open_account", documents: ["photo_id", "temporary_stay_letter"] });
     return { text: `Bank result: ${results.at(-1).content}` };
@@ -260,7 +310,7 @@ async function checkMoves(tab) {
 
 const modelRequests = [];
 const model = http.createServer((request, response) => {
-  const headers = { "Access-Control-Allow-Origin": HUB, "Access-Control-Allow-Headers": "authorization, content-type", "Access-Control-Allow-Private-Network": "true" };
+  const headers = { "Access-Control-Allow-Origin": part === "caller" ? STALLWISE : HUB, "Access-Control-Allow-Headers": "authorization, content-type", "Access-Control-Allow-Private-Network": "true" };
   if (request.method !== "POST") {
     response.writeHead(request.method === "OPTIONS" ? 204 : 404, headers).end();
     return;
@@ -378,6 +428,8 @@ try {
     console.log("ok  four presets: one loop, and three breaks at three offices");
     await checkMoves(hub);
     console.log("ok  one unlocked plan turns straight into another; only a real loop plays the break");
+    await checkPhone(hub);
+    console.log("ok  on a phone: nothing sticks out, names are whole, and the picture folds away");
     await hub.click(button("Just arrived"));
     await hub.click(`document.querySelector("#doc-photo_id")`); // Untick it again.
 
@@ -488,6 +540,7 @@ try {
     for (const request of hub.requests.filter((item) => !item.url.startsWith(router))) {
       assert.ok(!JSON.stringify(request).includes(FAKE_KEY), `The key was sent to ${request.url}.`);
     }
+    assert.ok(modelRequests.every((item) => !JSON.parse(item.body).tools?.some((tool) => tool.function.name === "website_find_loops")), "The hub's own page offers the tool that is for other sites.");
     console.log("ok  the key went only to the model router");
   }
   if (part === "validator") {
@@ -684,7 +737,6 @@ try {
   }
   if (part === "partners") {
     // ---- Part 4: each office's own page, used directly, with no hub and no AI
-    const FIT = "document.documentElement.scrollWidth <= document.documentElement.clientWidth";
     for (const [site, prefix] of [["palm-bank", "PB"], ["brightgrid", "BG"], ["harbour-lettings", "HL"]]) {
       await hub.send("Page.navigate", { url: `${origins[site]}/` });
       await hub.until(`location.origin === ${JSON.stringify(origins[site])} && !!document.querySelector("#ns-input")`, `${site} and its assistant`);
@@ -722,6 +774,96 @@ try {
       await hub.send("Emulation.clearDeviceMetricsOverride");
     }
     console.log("ok  each office's own page: what is missing, a substitute, a receipt, and the assistant's drawer");
+  }
+  if (part === "caller") {
+    // ---- Part 5: a site we have never heard of calls the hub, first with no AI, then from its agent
+    // A visitor's own data on the hub, which must be the same afterwards.
+    const mine = { "which-first.checklist.v1": '["photo_id"]', "which-first.offices.v1": JSON.stringify({ texts: [JSON.stringify(POST_OFFICE)], chosen: 0, isExample: false, wantsForm: true, different: [], brought: [] }) };
+    await hub.run(`for (const [key, value] of Object.entries(${JSON.stringify(mine)})) localStorage.setItem(key, value)`);
+    const folder = fileURLToPath(new URL("../dist/test/caller-e2e", import.meta.url));
+    await buildCaller(HUB, folder);
+    const caller = await serveFolder(folder, STALLWISE);
+    // Addresses inside the caller's files lead here. Nobody may knock.
+    let knocks = 0;
+    const trap = http.createServer((request, response) => { knocks += 1; response.writeHead(200, { "Access-Control-Allow-Origin": "*" }).end("{}"); });
+    await new Promise((resolve) => trap.listen(0, "127.0.0.1", resolve));
+    const trapUrl = `http://127.0.0.1:${trap.address().port}/requires.json`;
+    try {
+      await hub.send("Page.navigate", { url: `${STALLWISE}/` });
+      await hub.until(`document.body.dataset.ready === "true" && document.querySelector("#assistant-status").textContent.includes("needs your AI provider key")`, "the calling site");
+      const from = hub.requests.findLastIndex((request) => request.url === `${STALLWISE}/`);
+      const toHub = () => hub.requests.slice(from).filter((request) => request.url.startsWith(`${HUB}/`));
+      assert.equal(await hub.run(`document.querySelectorAll("iframe").length`), 0);
+      assert.equal(toHub().length, 0, "The hub was contacted before a click.");
+      const answer = async (example) => {
+        await hub.run(`(() => { const s = document.querySelector("#example"); s.value = ${JSON.stringify(example)}; s.dispatchEvent(new Event("change")); })()`);
+        await hub.click(`document.querySelector("#ask")`);
+        await hub.until(`!!document.querySelector("#raw")`, "the hub's answer");
+        return JSON.parse(await hub.run(`document.querySelector("#raw").textContent`));
+      };
+      const [open, held, closed, free, mistake] = Object.keys(QUESTIONS);
+      const first = await answer(open);
+      assert.deepEqual([first.ok, first.loop_count, first.loops[0].ways_out[0].accepts.name], [true, 1, "Shared kitchen contract"]);
+      assert.match(await hub.run(`document.querySelector("#answer").innerText`), /Clean Plate accepts Shared kitchen contract instead of Pitch number/);
+      assert.deepEqual((await answer(held)).plan.steps.map((step) => step.office), ["Clean Plate", "Stall Insurance", "Night Market"]);
+      assert.deepEqual((await answer(closed)).loops[0].ways_out, []);
+      assert.deepEqual([(await answer(free)).loop_count, (await answer(free)).plan.status], [0, "clear"]);
+      assert.match((await answer(mistake)).reason, /No office here mentions Parking permit/);
+      console.log("ok  another site's page gets loops, ways out and an order, with no AI and no key");
+
+      const direct = (question) => hub.run(`import("/ask-which-first.js").then(({ askWhichFirst }) => askWhichFirst(${JSON.stringify(question)}, ${JSON.stringify(HUB)}))`);
+      const files = [{ ...POST_OFFICE, $schema: trapUrl }, { requires_version: 1, organization: { id: "library", name: trapUrl }, documents: POST_OFFICE.documents, services: [{ id: "join", name: "Join", needs: [{ document: "proof_of_address" }], issues: ["library_card"] }] }];
+      assert.equal((await direct({ files: files.map((file) => JSON.stringify(file)) })).loop_count, 1);
+      assert.match((await direct({ files: [trapUrl] })).reason, /is an address\. This tool never opens one/);
+      assert.match((await direct({ files: ["x".repeat(70000)] })).reason, /64 KB/);
+      assert.match((await direct({ services: [{ office: "A", name: "B", needs: [] }] })).reason, /Missing arguments\.services\[0\]\.gives/);
+      assert.equal(knocks, 0, "An address in the caller's files was opened.");
+      console.log("ok  requires.json texts work, bad input gets a reason, and no address in them is opened");
+
+      await hub.click(`document.querySelector("#probe")`);
+      await hub.until(`document.querySelectorAll("#reach li").length === 7`, "the hub's refusals");
+      const reach = await hub.run(`[...document.querySelectorAll("#reach li")].map((item) => item.textContent)`);
+      assert.equal(reach[0], "It offers: find_loops");
+      assert.ok(reach.slice(1).every((line) => /^[a-z_]+: refused\. Action is not exposed to this caller\.$/.test(line)), reach.join("\n"));
+      console.log("ok  the calling site is offered find_loops only, and the hub's six other actions refuse it");
+
+      await hub.run(`(() => {
+        const type = (id, value) => { const e = document.querySelector(id); e.value = value; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); };
+        type("#ns-router", ${JSON.stringify(router)}); type("#ns-model", "scripted"); type("#ns-key", ${JSON.stringify(FAKE_KEY)});
+        document.querySelector("#ns-apply").click();
+      })()`);
+      await sleep(500);
+      await hub.until(`document.querySelector("#assistant-status")?.textContent.includes("connected")`, "the caller's assistant to accept the stand-in key");
+      const say = async (words) => {
+        await hub.until(`!document.querySelector("#ns-send").disabled && !document.querySelector("#ns-send").classList.contains("ns-send-steering")`);
+        await hub.run(`document.querySelector("#ns-input").value = ${JSON.stringify(words)}`);
+        await hub.click(`document.querySelector("#ns-send")`);
+        await hub.until(`!!document.querySelector(".ns-consent-actions")`, "the consent card");
+      };
+      const before = toHub().length;
+      await say("Why does opening a stall go in circles?");
+      const card = await hub.run(`document.querySelector(".ns-consent").innerText`);
+      assert.ok(card.includes("Which First?") && card.includes(new URL(HUB).host) && card.includes(STALL_REQUEST.slice(0, 140)), card);
+      assert.equal(toHub().length, before, "The hub was contacted while the consent card was open.");
+      await hub.click(button("Decline"));
+      await hub.until(`document.querySelector("#ns-msgs").innerText.includes("Stallwise says: The user declined to contact")`, "the answer after a decline");
+      assert.equal(toHub().length, before, "The hub was contacted after a decline.");
+      await say("Go ahead and ask them.");
+      await hub.click(button("Allow"));
+      await hub.until(`document.querySelector("#ns-msgs").innerText.includes("It can open at Clean Plate, which accepts Shared kitchen contract instead of Pitch number.")`, "the hub's facts in the caller's answer");
+      assert.ok(toHub().length > before);
+      assert.equal(await hub.run(`document.querySelectorAll(".ns-consent").length`), 2, "The hub's guide asked to contact somebody else.");
+      assert.equal(toPartners().length, 0, "Our demo offices were contacted.");
+      for (const request of hub.requests.filter((item) => !item.url.startsWith(router))) assert.ok(!JSON.stringify(request).includes(FAKE_KEY), `The key was sent to ${request.url}.`);
+      console.log("ok  the caller's agent -> consent card -> the hub's guide -> find_loops -> the caller's answer");
+
+      await hub.send("Page.navigate", { url: `${HUB}/` });
+      await hub.until(`location.origin === ${JSON.stringify(HUB)} && document.readyState === "complete"`);
+      assert.deepEqual(await hub.run(`Object.fromEntries(${JSON.stringify(Object.keys(mine))}.map((key) => [key, localStorage.getItem(key)]))`), mine, "The visitor's own data on the hub changed.");
+      console.log("ok  the visitor's checklist and offices on the hub are untouched");
+    } finally {
+      for (const server of [caller, trap]) { server.close(); server.closeAllConnections(); }
+    }
   }
   assert.deepEqual(hub.errors, []);
   console.log(`ok  the ${part} part logged no exception`);

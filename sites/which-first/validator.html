@@ -22,7 +22,7 @@
         <a href="./">Planner</a>
         <a href="validator.html" aria-current="page">Validator</a>
       </nav>
-      <span class="assistant-spot"><button id="assistant-open" class="pill-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="assistant-drawer"><span class="status-dot" aria-hidden="true"></span>Ask AI Assistant</button></span>
+      <span class="assistant-spot"><button id="assistant-open" class="pill-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="assistant-drawer"><span class="status-dot" aria-hidden="true"></span><span>Ask AI<span class="long"> Assistant</span></span></button></span>
     </header>
     <main>
       <div class="tool-head">
@@ -132,6 +132,26 @@
           <h2 id="publish-heading">Publish it</h2>
           <p>Serve the file as <code>/requires.json</code> on your own site, with the header <code>Access-Control-Allow-Origin: *</code>, so other sites can read it with the visitor's permission.</p>
           <p>Offices connect only when they use the same id for the same document.</p>
+        </section>
+        </div>
+      </details>
+      <details class="reference">
+        <summary>Use this from your own site</summary>
+        <div class="docs">
+        <section class="card" aria-labelledby="page-code-heading">
+          <h2 id="page-code-heading">From your page, with no AI and no key</h2>
+          <p>Send the rules of any offices. You get the loops, what opens each one, and an order when there is one. Save this as <code>ask-which-first.js</code>, next to the <code>runtime/</code> folder from the <a href="https://github.com/cognizant-ai-labs/agentic-web/tree/main/skills/agentify-website/runtime" target="_blank" rel="noopener">agentify-website skill</a>:</p>
+          <pre tabindex="0" aria-label="ask-which-first.js">@@exampleAsk@@</pre>
+          <p>Then call it from a click, because the visitor agrees to contact us:</p>
+          <pre tabindex="0" aria-label="An example of calling it">@@exampleClick@@</pre>
+          <p>You can also send <code>held</code> and <code>goals</code>, two lists of document names, or <code>files</code>, a list of <code>requires.json</code> texts. The limit is 20 offices and 40 services. We open no address and keep nothing.</p>
+        </section>
+        <section class="card" aria-labelledby="agent-code-heading">
+          <h2 id="agent-code-heading">From your assistant</h2>
+          <p>Our network is <code>https://which-first.pages.dev/which_first</code>. Add these lines:</p>
+          <pre tabindex="0" aria-label="Lines to add to your agent network">@@exampleAgent@@</pre>
+          <p>Your visitor sees a consent card with the first 140 characters of the request. Our agent then runs in their browser, on their key. It gets the request and nothing else.</p>
+          <p>If your page sends a Content-Security-Policy, add <code>https://which-first.pages.dev</code> to <code>connect-src</code> and <code>frame-src</code>.</p>
         </section>
         </div>
       </details>

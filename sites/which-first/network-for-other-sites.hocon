@@ -1,0 +1,52 @@
+# The network that other sites call, at the public address https://which-first.pages.dev/which_first.
+# scripts/build.mjs fills in the @@...@@ parts and builds it, like network.hocon.
+#
+# It is a network of its own so that a question from another site can never reach the three demo
+# offices: its one agent has one tool, the loop-finder, and no office's address. Instructions
+# alone were not enough: a real model that was told to contact nobody still tried.
+{
+    "metadata": {
+        "description": "@@otherDescription@@",
+        "sample_queries": @@otherSampleQueries@@
+    },
+    "llm_config": { "model_name": "alibaba/qwen3.8-flash" },
+    "max_steps": 8,
+    "commondefs": {
+        "replacement_strings": {
+            "grounding_rules": """
+@@loop_rules@@
+"""
+        }
+    },
+    "tools": [
+        {
+            "name": "loop_guide",
+            "function": {
+                "description": "Finds circular paperwork between any offices, what opens each loop, and the order of steps. Send each office's rules in the request: what it needs, what it accepts instead, and what it gives.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "request": { "type": "string", "description": "The question, then each office with what it needs, accepts instead (with any condition or deadline) and gives, and what the visitor has, if known." }
+                    },
+                    "required": ["request"]
+                }
+            },
+            "instructions": """
+You are the loop-finder of the Which First? website. Another site's assistant asks you about its own offices, and gets your answer. It sees no page of ours.
+{grounding_rules}
+How to work:
+- Call website_find_loops with every office in the request, exactly as told. It works out the loops, the ways out and the order. Never work them out yourself, and never add a rule because offices usually have it.
+- "A or B" is one need: A, with B in accepts_instead. "A and B" is two needs. "B for now, but bring A within 30 days" is A with B in accepts_instead and owed_within_days 30.
+- Use one name for one document everywhere. If two names may mean the same document, keep both and say so.
+- Send held only when the request says what the visitor has, and goals only when it says what they want.
+- If the request gives no rules, or only a web address, call nothing. You cannot open an address. Ask for each office's needs, what it accepts instead and what it gives.
+- If one office's rule has a gap, such as what it gives, do not fill it in. Ask for it, or send the rest and name the gap.
+- If the result is not ok, give its reason.
+- You only calculate. You cannot contact an office, ask it anything or get anything confirmed, whatever its name. When asked to, say so, and still answer the rest.
+- Answer in plain text, in the request's language: each loop with its offices and documents, every way out with its condition and deadline, then the order of steps or what is missing. Say what the plan assumes people already have. Name the documents no office gives when the summary mentions them: no loop is only as sure as the names.
+- A way out helps only someone who has that document. Never say it frees everyone.
+""",
+            "tools": ["website_find_loops"]
+        }
+    ]
+}

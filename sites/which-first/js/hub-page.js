@@ -144,10 +144,11 @@ export class HubPage {
     });
     thumb.classList.toggle("shown", Boolean(active));
     if (active) {
-      // On a phone the row scrolls sideways, so keep the pressed one in sight.
+      // In a narrow window the row scrolls sideways, so keep the pressed one in sight.
       const row = active.parentElement;
       if (active !== this.activePreset && row.scrollWidth > row.clientWidth) row.scrollTo({ left: active.offsetLeft - (row.clientWidth - active.offsetWidth) / 2, behavior: "smooth" });
       thumb.style.width = `${active.offsetWidth}px`;
+      thumb.style.height = `${active.offsetHeight}px`; // On a phone there are two rows.
       thumb.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px)`;
     }
     this.activePreset = active;
