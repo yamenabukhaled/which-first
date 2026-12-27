@@ -16,6 +16,7 @@ import { newOffice } from "./office-data.js";
 import { checkFiles, describePair, findLookalikes, mergeDocument, officeName, sharedId, visitOrder } from "./office-files.js";
 import { OfficeForm } from "./office-form.js";
 import { listOutsideDocuments, MAX_LOOPS } from "./requires-json/graph.js";
+import { savePicture } from "./save-picture.js";
 import { TEMPLATE } from "./validator-text.js";
 
 const SAVED = "which-first.offices.v1";
@@ -32,6 +33,7 @@ const pretty = (value) => JSON.stringify(value, null, 2);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const names = (graph) => (id) => shortName(graph.documents.get(id) || id);
 const list = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
+const inOrder = (scene) => scene.nodes.map((node) => node.title);
 
 // What the visitor told us, besides the offices themselves.
 const differentDocuments = new Set(); // Pairs that are not the same document.
@@ -135,7 +137,6 @@ function check() {
   const several = valid.length > 1;
   const pairs = several ? findLookalikes(valid, graph).filter((pair) => !differentDocuments.has(`${pair.from} ${pair.to}`)) : [];
   if (loops.length) {
-    verdict("loop", loops.length === 1 ? "Circular loop detected" : `${loops.length}${loops.length >= MAX_LOOPS ? "+" : ""} circular loops detected`, several ? "Each office makes sense on its own. Together, they trap people." : "This office's own services wait for each other.");
     showLoop(valid, graph, loops, 0);
     showDrafts(drafts);
     if (several) showPairs(valid, pairs);
@@ -197,7 +198,7 @@ function showMistakes(files, wrong) {
 
 function brokenFile({ name, errors }, index) {
   return el("li", "", {}, [
-    el("h3", name || (tabs.filled().length > 1 ? `File ${index + 1}` : "This file")),
+    el("h3", name || (tabs.filled().length > 1 ? `Office ${index + 1}` : "This file")),
     el("ul", "", { className: "errors" }, errors.map((error) => {
       const go = el("button", "", { type: "button", className: "error-text", title: "Show me where" }, [
         el("strong", error.label),
@@ -403,30 +404,79 @@ function showLoop(files, graph, loops, chosen) {
     });
     return button;
   }));
+  const scene = { mode: "loop", title: "Circular loop", detail: "", loop: null, broken: [], ...loopPicture(graph, edges, logoOf) };
   graphBox.hidden = false;
-  view.show({ mode: "loop", title: "Circular loop", detail: "", loop: null, broken: [], ...loopPicture(graph, edges, logoOf) });
+  view.show(scene);
 
   const fixes = findFixes(files, loops[chosen], loops.length).slice(0, 6);
-  const summary = copyButton("Copy summary", () => loopSummary(graph, edges, { fixes }), "quiet");
-  const title = !fixes.length ? "What could one office accept instead?"
-    : fixes.length === 1 ? "One rule change removes it" : `Any one of these ${fixes.length} changes removes it`;
+  sayLoop(files, graph, loops, chosen, fixes);
   const tryIt = (fix) => applyFix(files, fix, graph, edges);
   find("#loop-words").replaceChildren(
-    el("div", "", { className: "words-head" }, [el("h3", title), summary]),
+    el("div", "", { className: "words-head" }, [
+      el("h3", fixes.length ? "Who can go first today" : "What could one office accept instead?"),
+      el("div", "", {}, [pictureButton(scene, "quiet"), copyButton("Copy summary", () => loopSummary(graph, edges, { fixes }), "quiet")]),
+    ]),
     ...(fixes.length ? [] : [el("p", "Name something people can get from outside this loop. One office is enough.", { className: "note" })]),
     el("ul", "", { className: "fixes" }, fixes.length
-      ? fixes.map((fix) => fixRow(fix, graph, tryIt))
+      ? fixes.map((fix) => wayOutRow(fix, graph, () => (fix.loopsLeft ? tryIt(fix) : showWayOut(files, fix, graph, edges))))
       : findOpenings(graph, loops[chosen]).slice(0, 6).map((opening) => openingRow(opening, files, graph, loops.length, tryIt))),
+    ...(fixes.length ? [el("p", "Someone who has none of these documents is still stuck.", { className: "note after" })] : []),
   );
 }
 
-/** A change that uses only what the office already accepts. It was tried before it is shown. */
-function fixRow(fix, graph, tryIt) {
+/**
+ * The headline of a loop. An office that already accepts something else leaves people a way
+ * out, so the page must not say that everyone is trapped.
+ */
+function sayLoop(files, graph, loops, chosen, fixes) {
+  const several = loops.length > 1;
+  const documents = [...new Set(fixes.map((fix) => names(graph)(fix.substitute)))];
+  let detail = files.length > 1 ? "Each office makes sense on its own. Together, they trap people." : "This office's own services wait for each other.";
+  if (fixes.length) {
+    const what = documents.length > 3 ? `one of ${documents.length} other documents` : documents.join(" or ");
+    detail = `${several ? `Loop ${chosen + 1} already has` : "There is already"} a way out: ${what}.`;
+  }
+  verdict("loop", several ? `${loops.length}${loops.length >= MAX_LOOPS ? "+" : ""} circular loops detected` : "Circular loop detected", detail);
+}
+
+/** A way out that exists today: the office accepts something from outside the loop. */
+function wayOutRow(fix, graph, press) {
   const { name } = fix.office.organization;
-  const text = ` asks for ${names(graph)(fix.substitute)} first`;
-  const button = el("button", "Try it", { type: "button", className: "secondary", ariaLabel: `Try it: ${name}${text}` });
-  button.addEventListener("click", () => tryIt(fix));
-  return el("li", "", {}, [el("span", "", {}, [el("strong", name), text]), button]);
+  const named = names(graph);
+  const text = ` accepts ${named(fix.substitute)} instead of ${named(fix.askedFor)}`;
+  const label = fix.loopsLeft ? "Ask for it first" : "See the order"; // With another loop left, there is no order yet.
+  const button = el("button", label, { type: "button", className: "secondary", ariaLabel: `${label}: ${name}${text}` });
+  button.addEventListener("click", press);
+  return el("li", "", {}, [el("span", "", {}, [el("strong", name), text, ...(fix.condition ? [el("small", fix.condition)] : [])]), button]);
+}
+
+/** The order for people who use a way out that exists today. It changes no office's rules. */
+function showWayOut(files, fix, graph, edges) {
+  const { name } = fix.office.organization;
+  const [first, second] = [fix.substitute, fix.askedFor].map(names(graph));
+  const scene = fixedScene(graph, edges, fix, logoOf);
+  verdict("path", "A way out", `People who have ${first} can go in this order: ${inOrder(scene).join(", then ")}.`);
+  for (const id of ["#names", "#files", "#loop-choice", "#loop-words"]) find(id).replaceChildren();
+  view.show(scene);
+  const ask = el("button", "Ask for it first", { type: "button", className: "secondary" });
+  ask.addEventListener("click", () => applyFix(files, fix, graph, edges));
+  const back = el("button", "Back", { type: "button", className: "secondary" });
+  back.addEventListener("click", () => {
+    check();
+    focusVerdict();
+  });
+  find("#change").replaceChildren(
+    el("h3", "No rule has to change"),
+    el("p", `${name} asks for ${second} and already accepts ${first}. If it asked for ${first} first, nobody would miss the way out.`),
+    el("div", "", { className: "row" }, [
+      copyButton("Copy summary", () => loopSummary(graph, edges, { fix, order: inOrder(scene) })),
+      pictureButton(scene, "secondary"),
+      ask,
+      back,
+    ]),
+  );
+  showResult();
+  focusVerdict();
 }
 
 /** No office accepts anything that helps, so the visitor names what one of them might. */
@@ -455,7 +505,10 @@ function openingRow(opening, files, graph, loopCount, tryIt) {
   return el("li", "", {}, [row]);
 }
 
-/** Put the changed office in its tab and show what the change did. */
+/**
+ * Put the changed office in its tab and show what the change did. Either the office accepts
+ * the document already and now asks for it first, or it is a new rule (fix.isNew).
+ */
 function applyFix(files, fix, graph, edges) {
   const at = files.findIndex((file) => file.services.some((service) => `${file.organization.id}/${service.id}` === fix.service));
   putFiles(files, files.map((file, index) => (index === at ? fix.office : file)), at);
@@ -463,7 +516,8 @@ function applyFix(files, fix, graph, edges) {
   const scene = fixedScene(graph, edges, fix, logoOf);
   if (!fix.loopsLeft) {
     // In words too: a phone has no room for the line.
-    verdict("path", "Loop removed", `Now there is an order: ${scene.nodes.map((node) => node.title).join(", then ")}.`);
+    const first = shortName(fix.office.documents[fix.substitute]);
+    verdict("path", "Loop removed", `${fix.isNew ? `If ${name} accepts ${first}, people who have it` : `People who have ${first}`} can go in this order: ${inOrder(scene).join(", then ")}.`);
     for (const id of ["#names", "#files"]) find(id).replaceChildren();
     graphBox.hidden = false;
     view.show(scene);
@@ -477,23 +531,35 @@ function applyFix(files, fix, graph, edges) {
     el("div", "", { className: "diff" }, [el("del", `Asks for ${named(fix.askedFor)}`), el("ins", `Asks for ${named(fix.substitute)}, or ${named(fix.askedFor)}`)]),
     el("p", `Nobody loses an option. It is only a suggestion until ${name} agrees, so send it to them.`),
     el("div", "", { className: "row" }, [
-      copyButton("Copy summary", () => loopSummary(graph, edges, { fix, order: scene.nodes.map((node) => node.title) })),
+      copyButton("Copy summary", () => loopSummary(graph, edges, { fix, order: fix.loopsLeft ? [] : inOrder(scene) })),
+      ...(fix.loopsLeft ? [] : [pictureButton(scene, "secondary")]),
       downloadButton("Download new file", () => pretty(fix.office)),
       undo,
     ]),
   );
 }
 
-/** A button that copies a text and says so for a moment, without changing its width. */
-function copyButton(label, text, className = "") {
+const copyButton = (label, text, className = "") => sayingButton(label, "Copied", () => navigator.clipboard.writeText(text()), className);
+
+/** Save the picture on screen, with the headline above it, so it makes sense in an email. */
+function pictureButton(scene, className) {
+  return sayingButton("Save picture", "Saved", () => savePicture(scene, {
+    title: find("#result-title").textContent,
+    detail: find("#result-detail").textContent,
+    name: scene.mode === "loop" ? "paperwork-loop.png" : "paperwork-order.png",
+  }), className);
+}
+
+/** A button that does something and says so for a moment, without changing its width. */
+function sayingButton(label, done, act, className) {
   const button = el("button", label, { type: "button", className });
   button.addEventListener("click", async () => {
     if (button.dataset.busy) return;
     button.dataset.busy = "true";
     button.style.minWidth = `${button.offsetWidth}px`;
     try {
-      await navigator.clipboard.writeText(text());
-      button.textContent = "Copied";
+      await act();
+      button.textContent = done;
     } catch {
       button.textContent = "Blocked by browser";
     }

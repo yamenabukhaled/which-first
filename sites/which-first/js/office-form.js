@@ -4,6 +4,7 @@ import { el } from "./dom.js";
 import { addDocument, addService, readOffice, removeDocument, removeService, renameOffice, renameService, splitNames, writeOffice } from "./office-data.js";
 
 const CLICK_TIME = 60;
+const MAX_NOTE = 500; // The longest condition a requires.json may have.
 
 export class OfficeForm {
   /**
@@ -122,6 +123,7 @@ export class OfficeForm {
           this.adder(service, "issues", `${key}.issues`, "e.g. Housing contract", "Add a document they leave with"),
         ]),
       ]),
+      ...(service.exception_notes ? [this.condition(service, `${key}.exception_notes`, `Condition for ${service.name || "this service"}`)] : []),
     ]);
   }
 
@@ -133,7 +135,8 @@ export class OfficeForm {
     return el("li", "", {}, [
       this.name(need.document),
       this.cross(service, "needs", at, need.document),
-      ...(need.accepts_instead || []).map((option, index) => el("span", `or ${this.name(option.document)}`, { title: option.exception_notes || "" }, [
+      ...(need.accepts_instead || []).map((option, index) => el("span", `or ${this.name(option.document)}`, {}, [
+        this.condition(option, `${key}.accepts_instead[${index}].exception_notes`, `Condition for ${this.name(option.document)}`),
         this.deadline(need, option, `${key}.accepts_instead[${index}].owed_within_days`),
         this.cross(service, need, index, option.document),
       ])),
@@ -141,16 +144,30 @@ export class OfficeForm {
     ]);
   }
 
+  /** What the office says about a substitute or a service, in its own words. Empty means no condition. */
+  condition(owner, key, label) {
+    const input = el("input", "", { type: "text", className: "condition", value: owner.exception_notes || "", placeholder: "Condition, if any", title: owner.exception_notes || "", maxLength: MAX_NOTE, autocomplete: "off", ariaLabel: label });
+    input.dataset.field = key;
+    input.addEventListener("input", () => {
+      const note = input.value.trim();
+      if (note) owner.exception_notes = note;
+      else delete owner.exception_notes;
+      input.title = note;
+      this.changed();
+    });
+    return input;
+  }
+
   /** A substitute may only buy time. Then the document it replaces is owed within some days. */
   deadline(need, option, key) {
-    const input = el("input", "", { type: "number", min: 1, max: 3650, step: 1, placeholder: "never", value: option.owed_within_days ?? "", ariaLabel: `Days until ${this.name(need.document)} must still be brought. Leave empty when ${this.name(option.document)} is enough.` });
+    const input = el("input", "", { type: "number", min: 1, max: 3650, step: 1, placeholder: "no", value: option.owed_within_days ?? "", ariaLabel: `Days until ${this.name(need.document)} must still be brought. Leave empty when ${this.name(option.document)} is enough.` });
     input.dataset.field = key;
     input.addEventListener("input", () => {
       if (input.value === "") delete option.owed_within_days;
       else option.owed_within_days = Number(input.value);
       this.changed();
     });
-    return el("label", "", { className: "deadline", title: `Is ${this.name(need.document)} still needed later? Leave empty when it is not.` }, ["Original due in", input, el("span", "days")]);
+    return el("label", "", { className: "deadline", title: `Is ${this.name(need.document)} still needed later? Leave empty when it is not.` }, ["Original needed later?", input, el("span", "days")]);
   }
 
   name(id) {

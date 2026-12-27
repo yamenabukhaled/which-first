@@ -74,7 +74,8 @@ function ringPose({ nodes, edges }, width) {
   const count = nodes.length;
   if (width < SMALL && count <= 5) return smallRingPose({ nodes, edges }, width);
   const bend = count === 1 ? 0 : width < 700 ? 52 : 34; // On a narrow graph, labels go below the nodes.
-  const height = (count > 5 ? 390 : window.innerHeight < 800 ? 236 : 300) + bend;
+  const flat = count < 3; // One or two offices stand on one line, so they need less height.
+  const height = flat ? 160 : (count > 5 ? 390 : window.innerHeight < 800 ? 236 : 300) + bend;
   const w = Math.max(56, Math.min(236, width * (count > 5 ? 0.24 : 0.33)));
   const points = ringPoints(count);
   const spread = Math.min(360, width / 2 - w / 2 - 14);
@@ -85,7 +86,7 @@ function ringPose({ nodes, edges }, width) {
     height,
     nodes: new Map(nodes.map((node, i) => [node.id, {
       x: width / 2 + (points[i].x / widest) * spread,
-      y: high - low < 0.01 ? height * 0.6 : mix(top, bottom, (points[i].y - low) / (high - low)),
+      y: flat ? (count === 1 ? 112 : 80) : mix(top, bottom, (points[i].y - low) / (high - low)),
       w, r: 16, text: 1, below: 0, fit: UNCUT, opacity: 1,
     }])),
     edges: new Map(edges.map((edge) => [edgeKey(edge), { bend, lift: 0, gap: 0, lane: 0, opacity: 1 }])),
@@ -214,9 +215,13 @@ function laneShape(a, b, lane) {
 // ---- The view ----------------------------------------------------------------------
 
 export class GraphView {
-  /** @param {HTMLElement} box An empty element. It gets the SVG. */
-  constructor(box) {
+  /**
+   * @param {HTMLElement} box An empty element. It gets the SVG.
+   * @param {boolean} forPrint Always draw the line, also on a phone, where the page has cards instead.
+   */
+  constructor(box, forPrint = false) {
     this.box = box;
+    this.poses = forPrint ? { ...POSES, path: linePose } : POSES;
     this.svg = make("svg", { role: "img" });
     this.edgeLayer = make("g", {}, this.svg);
     this.labelLayer = make("g", {}, this.svg);
@@ -267,7 +272,7 @@ export class GraphView {
       this.finish();
       return;
     }
-    const last = { picture: scene, tone: scene.mode, pose: POSES[scene.mode](scene, this.width), time };
+    const last = { picture: scene, tone: scene.mode, pose: this.poses[scene.mode](scene, this.width), time };
     const parts = [last];
     if (breaksLoop) {
       const ring = ringPose(scene.loop, this.width);
@@ -282,12 +287,19 @@ export class GraphView {
     this.play(parts);
   }
 
+  /** Show a scene at once, with no animation. */
+  showStill(scene) {
+    this.scene = scene;
+    this.box.dataset.mode = scene.mode;
+    this.finish();
+  }
+
   /** Jump to the end of the current scene. */
   finish() {
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.width = this.box.clientWidth || 800;
-    this.pose = POSES[this.scene.mode](this.scene, this.width);
+    this.pose = this.poses[this.scene.mode](this.scene, this.width);
     this.dress({ picture: this.scene, tone: this.scene.mode });
     this.sweep();
     this.draw(this.pose);

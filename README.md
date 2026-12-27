@@ -6,8 +6,8 @@ you the order to do things in.
 
 **Try it live: [which-first.pages.dev](https://which-first.pages.dev)**. Nothing to install, and no AI key needed.
 
-Four independent open agentic websites work together. Every company, document and rule here
-is made up. Nothing is legal, visa or financial advice.
+Four independent open agentic websites work together. Every company, document and rule in the
+demo is made up. Nothing is legal, visa or financial advice.
 
 | Live site | Its job |
 | --- | --- |
@@ -18,6 +18,35 @@ is made up. Nothing is legal, visa or financial advice.
 
 There is no backend, database or package to install. Everything runs in the browser. The sites load
 their fonts from Fontshare and Google Fonts, and fall back to system fonts without them.
+
+## This happens in real life
+
+In Pennsylvania, two state offices ask for each other's document:
+
+![PennDOT gives a government photo ID, which PA Vital Records asks for. PA Vital Records gives a birth certificate, which PennDOT asks for.](docs/images/pennsylvania-loop.png)
+
+- For a first photo ID, PennDOT asks US citizens for a
+  [birth certificate, or one of three alternatives](https://www.pa.gov/content/dam/copapwp-pagov/en/penndot/documents/public/dvspubsforms/bdl/bdl-form/dl-54a.pdf)
+  such as a valid US passport.
+- For a birth certificate, the Department of Health asks for a
+  [government photo ID](https://www.pa.gov/agencies/health/programs/vital-records/acceptable-id).
+
+The way out is further down that second page. Someone with no photo ID can bring two documents that show
+their name and current mailing address, such as a pay stub, a utility bill or a lease. With those, there is an order:
+
+![First PA Vital Records, for a birth certificate. Then PennDOT, for a photo ID card.](docs/images/pennsylvania-order.png)
+
+Both pictures were saved from this project's [validator page](https://which-first.pages.dev/validator.html), with those rules
+typed into its form. It says that a way out exists already, and for whom:
+
+![The validator page: the form for PA Vital Records on the left. On the right, the loop, who can go first today, and "Someone who has none of these documents is still stuck."](docs/images/pennsylvania-validator.png)
+
+It matters because an ID can be needed for a job, a home and benefits. The US Government Accountability Office
+[reported in 2024](https://www.gao.gov/products/gao-24-105435) that people experiencing homelessness may lack the
+money, the supporting documents or the address they need to get one.
+
+*Sources read on December 27, 2026. Simplified: PennDOT also asks for a Social Security card and, from age 18, two proofs
+of address. This project has no connection to these offices, and this is not legal advice.*
 
 ## Try it
 
@@ -153,8 +182,8 @@ Organizations that mean the same document must use the same id. Serve the file w
 
 Describe each office in a form, or open, drop, paste or fetch its file, in the hub's **requires.json validator** page
 (`/validator.html`). It checks them in the browser with the same code as the planner, asks about
-documents that may have two names, shows loops with rule changes that open them, and copies a
-plain summary to send. Or check files and addresses from the command line, and list the loops
+documents that may have two names, and shows each loop with the ways out that offices accept already. If there
+is none, it tries a new rule that you name. You can save the picture and copy a plain summary to send. Or check files and addresses from the command line, and list the loops
 between them:
 
 ```shell

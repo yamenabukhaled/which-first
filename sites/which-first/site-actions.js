@@ -80,7 +80,7 @@ export function registerActions(actions) {
   });
   actions.register({
     name: "change_rule",
-    description: "Try one rule change that opens a loop on the validator page: an office asks for another document first and still accepts the old one. Use a change from website_get_offices, or for places_for_a_new_rule a document the visitor named. Call it only when the visitor chose the change. The browser asks them to confirm. Returns the page's new result.",
+    description: "Try one rule change that opens a loop on the validator page: an office asks for another document first and still accepts the old one. ask_first is a document from ways_out_today, which the office accepts already, or for places_for_a_new_rule one the visitor named. Call it only when the visitor chose the change. The browser asks them to confirm. Returns the page's new result.",
     effect: "irreversible",
     inputSchema: object({
       office: text("The office that changes its rule."),

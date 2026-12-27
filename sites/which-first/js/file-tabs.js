@@ -128,7 +128,7 @@ export class FileTabs {
       }
       const [tab, cross] = item.children;
       const result = this.results?.get(entry.id);
-      const name = officeName(entry.text) || (blank(entry.text) ? "New file" : `File ${index + 1}`);
+      const name = officeName(entry.text) || (blank(entry.text) ? "New office" : `Office ${index + 1}`);
       if (tab.textContent !== name) tab.textContent = name;
       tab.title = name;
       item.dataset.state = blank(entry.text) || !result ? "" : result.draft ? "" : result.errors.length ? "bad" : "good";

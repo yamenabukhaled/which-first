@@ -31,7 +31,7 @@ export function describeOffices(texts, { isExample = false, different = new Set(
     page: "validator",
     is_example: isExample,
     offices: files.map((file, index) => ({
-      office: file.name || `File ${index + 1}`,
+      office: file.name || `Office ${index + 1}`,
       state: file.draft ? "unfinished" : file.errors.length ? "has mistakes" : "complete",
       ...(file.draft && { still_needed: missingAnswers(file.errors) }),
       ...(!file.draft && file.errors.length && { mistakes: file.errors.map(({ label, reason, line }) => ({ mistake: label, reason, line })) }),
@@ -81,10 +81,12 @@ function describeLoop(files, graph, loop, loopCount) {
   const fixes = findFixes(files, loop, loopCount);
   return {
     in_words: loopInWords(graph, loop.edges),
-    changes_that_open_it: fixes.map((fix) => ({
+    // Named for what they are: the offices accept these now, so no rule has to change.
+    ways_out_today: fixes.map((fix) => ({
       office: fix.office.organization.name,
-      ask_first: named(fix.substitute),
+      already_accepts: named(fix.substitute),
       instead_of: named(fix.askedFor),
+      ...(fix.condition && { condition: fix.condition }),
       loops_left: fix.loopsLeft,
     })),
     // Without a substitute, an office would need a new rule. Only the visitor can name one.
@@ -97,7 +99,7 @@ function describeLoop(files, graph, loop, loopCount) {
 /** The page in one line, for an assistant that asked for the other page. */
 export function summarizeOffices(texts) {
   const { loops } = checkFiles(texts);
-  return { offices: texts.map((text, index) => officeName(text) || `File ${index + 1}`), loop_count: loops.length };
+  return { offices: texts.map((text, index) => officeName(text) || `Office ${index + 1}`), loop_count: loops.length };
 }
 
 /**

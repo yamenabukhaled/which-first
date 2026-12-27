@@ -1,9 +1,10 @@
-// Finds the one rule an office could change to remove a loop. No page code and no guessing:
-// a fix is offered only after the changed files were checked again and have fewer loops.
+// Finds the ways out of a loop. No page code and no guessing: one is offered only after the
+// changed files were checked again and have fewer loops.
 //
-// The change is always the same kind. The office already accepts a substitute, so it asks
-// for that one first and accepts the old document instead. It accepts the same documents
-// as before. Only which one it asks for first is different.
+// Often an office already accepts a substitute. Then people who have it can go there first
+// today, and no rule has to change. To check that, the office asks for the substitute first
+// and accepts the old document instead. The office can also really do that, so that nobody
+// misses the way out. When no office accepts anything that helps, one of them needs a new rule.
 import { loopPicture } from "./graph-scene.js";
 import { documentIdFor } from "./office-files.js";
 import { conditionText } from "./requires-json/conditions.js";
@@ -16,8 +17,9 @@ const MAX_TRIES = 12; // Each try checks every file again.
  * @param {object[]} files Valid, parsed requires.json files that form a loop together.
  * @param {object} loop One entry of checkText().loops: {edges, breaks}.
  * @param {number} loopCount How many loops the files have now.
- * @return {object[]} Each fix that works: {service, askedFor, substitute, field, office,
- *   files, loopsLeft}. "files" is a changed copy of all files, and "office" the changed one.
+ * @return {object[]} Each way out that exists today: {service, askedFor, substitute, condition,
+ *   field, office, files, loopsLeft}. "condition" is what the office says about the substitute.
+ *   "files" is a copy of all files where the office asks for it first, and "office" the changed one.
  */
 export function findFixes(files, loop, loopCount) {
   return loop.breaks.slice(0, MAX_TRIES).flatMap((item) => checked(askForSubstitute(files, item), loopCount) || []);
@@ -48,7 +50,8 @@ export function findOpenings(graph, loop) {
  * Try a document that an office does not accept today.
  *
  * @param {string} name The document, in the visitor's words.
- * @return {object|null} A fix as in findFixes(), or null if the loop would still be there.
+ * @return {object|null} A fix as in findFixes(), with isNew because it needs a new rule, or null
+ *   if the loop would still be there.
  */
 export function tryDocument(files, { service, askedFor }, name, loopCount) {
   const id = documentIdFor(files, name);
@@ -56,7 +59,8 @@ export function tryDocument(files, { service, askedFor }, name, loopCount) {
   const { office, need } = locate(changed, service, askedFor);
   if (!office.documents[id]) office.documents[id] = name.trim();
   if (!need.accepts_instead?.some((option) => option.document === id)) need.accepts_instead = [...(need.accepts_instead || []), { document: id }];
-  return checked(askForSubstitute(changed, { service, askedFor, substitute: id }), loopCount);
+  const fix = checked(askForSubstitute(changed, { service, askedFor, substitute: id }), loopCount);
+  return fix && { ...fix, isNew: true };
 }
 
 /** Only a fix that leaves every file valid and fewer loops is worth showing. */
@@ -78,14 +82,14 @@ function askForSubstitute(files, { service: key, askedFor, substitute }) {
   const { office, service, need, field } = locate(changed, key, askedFor);
   const option = need.accepts_instead.find((entry) => entry.document === substitute);
   // A need has no note of its own, so the substitute's conditions move to the service.
-  const conditions = conditionText(option.exception_notes || "", option.owed_within_days || 0, office.documents[askedFor]);
-  if (conditions) {
-    const note = `${office.documents[substitute]}: ${conditions}`;
+  const condition = conditionText(option.exception_notes || "", option.owed_within_days || 0, office.documents[askedFor]);
+  if (condition) {
+    const note = `${office.documents[substitute]}: ${condition}`;
     service.exception_notes = [service.exception_notes, note].filter(Boolean).join(" ");
   }
   need.document = substitute;
   need.accepts_instead = need.accepts_instead.map((entry) => (entry === option ? { document: askedFor } : entry));
-  return { service: key, askedFor, substitute, field, office, files: changed };
+  return { service: key, askedFor, substitute, condition, field, office, files: changed };
 }
 
 /**

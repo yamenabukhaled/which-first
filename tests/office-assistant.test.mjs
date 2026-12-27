@@ -59,10 +59,10 @@ test("a change comes from the page's own list, or from a document outside the lo
   assert.equal(plan.fix.loopsLeft, 0);
 
   const open = save([], CIRCLE[0], ["Post Office", service("Register", [{ document: "Library card", accepts_instead: [{ document: "Passport" }] }], ["Proof of address"])]);
-  const [offered] = describeOffices(open).loops[0].changes_that_open_it;
-  assert.deepEqual(offered, { office: "Post Office", ask_first: "Passport", instead_of: "Library card", loops_left: 0 });
-  assert.equal(planRuleChange(open, offered).isNew, false);
-  assert.equal(planRuleChange([open[0]], offered).ok, false);
+  const [wayOut] = describeOffices(open).loops[0].ways_out_today;
+  assert.deepEqual(wayOut, { office: "Post Office", already_accepts: "Passport", instead_of: "Library card", loops_left: 0 });
+  assert.equal(planRuleChange(open, { ...change, ask_first: "Passport" }).isNew, false);
+  assert.equal(planRuleChange([open[0]], { ...change, ask_first: "Passport" }).ok, false);
 });
 
 test("every example can be described, broken files too", () => {

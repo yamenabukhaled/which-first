@@ -595,7 +595,9 @@ summary { cursor: pointer; font-weight: 500; }
 .office-form .deadline input { width: 56px; height: 22px; padding: 0 4px; border-radius: 6px; font-size: 0.8rem; text-align: center; appearance: textfield; }
 .office-form .deadline input::-webkit-inner-spin-button { display: none; }
 .office-form .flow .deadline span { padding: 0; }
-.office-form .deadline :placeholder-shown + span { visibility: hidden; } /* "never", not "never days". */
+.office-form .deadline :placeholder-shown + span { visibility: hidden; } /* "no", not "no days". */
+.office-form input.condition { display: block; height: 26px; margin: 4px 0; padding: 0 8px; border-radius: 6px; font-size: 0.8rem; font-weight: 400; }
+.office-form .flow li span:has(> .condition) { width: 100%; }
 .office-form button.or { display: block; padding: 1px 6px; margin: 2px 0 0 -6px; border-radius: 6px; font-size: 0.8rem; }
 .adder { display: flex; gap: 6px; margin-top: 6px; }
 .flow li .adder { margin: 6px -22px 4px 0; }
@@ -642,7 +644,9 @@ button.error-text { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 7px
 .words-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
 .words-head h3 { margin: 6px 0 !important; }
 .words-head button { flex: none; }
+.words-head > div { flex: none; display: flex; }
 #loop-words .fixes { display: grid; gap: 6px; }
+.fixes small { display: block; color: var(--ink-3); font-size: 0.82rem; }
 .fixes li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 6px 6px 14px; border-radius: 12px; background: rgb(17 17 19 / 3%); }
 .fixes strong { color: var(--ink); }
 .fixes button { flex: none; padding: 6px 14px; font-size: 0.87rem; }
@@ -696,6 +700,17 @@ button.error-text { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 7px
 
 .spec-card[hidden] { display: none; }
 #loop-words > .note { margin: 0 0 10px; color: var(--ink-3); }
+#loop-words > .note.after { margin: 8px 0 0; }
+
+/* The sheet that save-picture.js copies into a file. It is never seen on the page. */
+.print { position: fixed; top: 0; left: -2000px; width: 900px; box-sizing: border-box; padding: 28px 32px 20px; background: #fff; }
+.print * { animation: none !important; transition: none !important; }
+.print .node.waiting .halo { opacity: 0.1; }
+.print .pulse { display: none; }
+.print .edge.waiting .line { stroke: var(--stop); }
+.print p { margin: 0 0 20px; color: var(--ink-2); font-size: 16px; line-height: 1.5; }
+.print .print-title { margin: 0 0 2px; color: var(--stop); font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; }
+.print[data-mode="path"] .print-title { color: var(--go); }
 .spec-card { position: relative; border-radius: 20px; background: #18181b; color: #ececef; box-shadow: var(--lift-2); }
 .spec-card :focus-visible { outline-color: #fff; outline-offset: -4px; }
 .spec-card summary { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 170px 0 20px; border-radius: 20px; font-size: 0.95rem; list-style: none; }

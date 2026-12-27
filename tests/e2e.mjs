@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -612,10 +612,39 @@ try {
     await hub.until(`${title("Valid")} && document.querySelector("#example-tag").hidden`);
     assert.deepEqual(await tabs(), ["Palm Bank"]);
     await pick("sites/brightgrid/requires.json", "sites/harbour-lettings/requires.json");
-    await hub.until(`${title("Circular loop detected")} && document.querySelectorAll(".fixes li").length === 3`, "a ready fix for each office");
+    await hub.until(`${title("Circular loop detected")} && document.querySelectorAll(".fixes li").length === 3`, "a way out at each office");
+    // These offices accept something else already, so the page must not say that people are trapped.
+    assert.match(await hub.run(`document.querySelector("#result-detail").textContent`), /^There is already a way out: /);
+    assert.match(await hub.run(`document.querySelector(".fixes").textContent`), /accepts Temporary stay letter instead of Utility bill/);
+    // The picture is a file with the same headline, and always equally wide.
+    const pictures = path.join(profile, "pictures");
+    await mkdir(pictures);
+    await hub.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: pictures });
+    const saved = async (name) => {
+      await hub.click(button("Save picture", 'document.querySelector("#result")'));
+      let file = null;
+      for (let tries = 0; !file?.length && tries < 50; tries += 1) {
+        await sleep(100);
+        file = await readFile(path.join(pictures, name)).catch(() => null);
+      }
+      assert.ok(file?.length > 20000, `${name} was not saved, or is empty.`);
+      assert.equal(file.readUInt32BE(16), 1800, "The picture's width changed.");
+      assert.equal(await hub.run(`document.querySelectorAll(".print").length`), 0, "The sheet for the picture stayed on the page.");
+    };
+    await saved("paperwork-loop.png");
+    const before = await hub.run(`localStorage.getItem("which-first.offices.v1")`);
     await hub.click(`document.querySelector(".fixes button")`);
+    await hub.until(`${title("A way out")} && document.querySelector("#graph").dataset.phase === "path"`, "the order for people who have the other document");
+    assert.equal(await hub.run(`localStorage.getItem("which-first.offices.v1")`), before, "Looking at a way out changed an office.");
+    await saved("paperwork-order.png");
+    await hub.click(button("Back", 'document.querySelector("#change")'));
+    await hub.until(title("Circular loop detected"));
+    await hub.click(`document.querySelector(".fixes button")`);
+    await hub.click(button("Ask for it first", 'document.querySelector("#change")'));
     await hub.until(title("Loop removed"));
     await hub.click(button("Undo", 'document.querySelector("#change")'));
+    await hub.until(title("Circular loop detected"));
+    console.log("ok  a way out that exists already is called one, shows its order, and both pictures can be saved");
     await pick("sites/palm-bank/requires.json");
     // The loop was on screen before, so wait for the tab that opening the file selects.
     await hub.until(`document.querySelector('#tabs [aria-pressed="true"]').textContent === "Palm Bank" && ${title("Circular loop detected")}`);
@@ -730,6 +759,12 @@ try {
     await hub.click(`${deadlines}.at(-1)`);
     await hub.send("Input.insertText", { text: "60" });
     await hub.until(`localStorage.getItem("which-first.offices.v1").includes("signed_form") && /owed_within_days\\W+60/.test(localStorage.getItem("which-first.offices.v1"))`, "the substitute and its deadline to be saved");
+    const condition = `[...document.querySelectorAll(".office-form .condition")].at(-1)`;
+    await hub.click(condition);
+    await hub.send("Input.insertText", { text: "Signed this month" });
+    await hub.until(`/exception_notes\\W+Signed this month/.test(localStorage.getItem("which-first.offices.v1"))`, "the condition to be saved");
+    await hub.run(`(() => { const field = ${condition}; field.value = " "; field.dispatchEvent(new Event("input")); })()`);
+    await hub.until(`!localStorage.getItem("which-first.offices.v1").includes("exception_notes")`, "an emptied condition to be gone");
     await hub.click(`document.querySelector("#clear")`);
     await hub.until(`${title("Ready")} && localStorage.getItem("which-first.offices.v1") === null`);
     assert.equal(toPartners().length, contacted + 1);

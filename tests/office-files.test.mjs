@@ -96,9 +96,34 @@ test("the summary names every office and document, without ids or JSON", () => {
   const fixes = findFixes(CLUB, loops[0], 1);
   const open = loopSummary(graph, loops[0].edges, { fixes });
   assert.match(open, /Swimming Club \(Visit Swimming Club\) asks for: Health check\. It comes from Sports Doctor\./);
-  assert.match(open, /Sports Doctor asks for Club invitation first, and still accepts Membership\./);
-  assert.match(loopSummary(graph, loops[0].edges, { fix: fixes[0], order: ["Sports Doctor", "Swimming Club"] }), /order works: Sports Doctor, then Swimming Club\./);
-  assert.doesNotMatch(open, /[_{}[\]]/);
+  assert.match(open, /already a way out:\n- Sports Doctor accepts Club invitation instead of Membership\./);
+  const chosen = loopSummary(graph, loops[0].edges, { fix: fixes[0], order: ["Sports Doctor", "Swimming Club"] });
+  assert.match(chosen, /order works: Sports Doctor, then Swimming Club\./);
+  assert.match(chosen, /easier to find if Sports Doctor asked for Club invitation first, and still accepted Membership\./);
+  for (const text of [open, chosen]) {
+    assert.doesNotMatch(text, /[_{}[\]]/);
+    assert.doesNotMatch(text, /nobody|new rule/, "Someone with an invitation can go first today.");
+    assert.match(text, /none of these documents is still stuck/);
+  }
+});
+
+test("only a document the visitor names is called a new rule", () => {
+  const { graph, loops } = check(CLINIC);
+  const { edges } = loops[0];
+  assert.match(loopSummary(graph, edges), /so nobody can go first\.[^]*accepts anything else today/);
+  const fix = findOpenings(graph, loops[0]).map((opening) => tryDocument(CLINIC, opening, "Passport", 1)).find(Boolean);
+  assert.equal(fix.isNew, true);
+  assert.match(loopSummary(graph, edges, { fix, order: ["A", "B"] }), /One new rule would open it\. .* asks for Passport first/);
+});
+
+test("a way out comes with the office's condition and the deadline", () => {
+  const files = structuredClone(CLUB);
+  const doctor = files.find((file) => file.organization.name === "Sports Doctor");
+  Object.assign(doctor.services[0].needs.flatMap((need) => need.accepts_instead || [])[0], { exception_notes: "Signed this month.", owed_within_days: 30 });
+  const { graph, loops } = check(files);
+  const fixes = findFixes(files, loops[0], 1);
+  assert.equal(fixes[0].condition, "Signed this month. Bring the Membership within 30 days.");
+  assert.match(loopSummary(graph, loops[0].edges, { fixes }), /instead of Membership\. Signed this month\. Bring the Membership within 30 days\./);
 });
 
 test("the examples show what their names promise", () => {
