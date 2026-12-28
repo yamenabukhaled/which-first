@@ -86,6 +86,26 @@ browser, on your key; the partner never receives the key.
 Use a key with a low spending limit. Afterwards select **Delete setup** and
 close the tab.
 
+## How it meets the challenge
+
+What the [challenge's rules](https://cognizant-agenticweb.devpost.com/rules) and
+[specification](https://github.com/cognizant-ai-labs/agentic-web/blob/main/docs/worldwide_agentic_web_mvp_spec.md) ask for,
+where to see it, and what tests it. The last column names the commands in [Check it](#check-it).
+
+| Asked for | Where to see it | Tested by |
+| --- | --- | --- |
+| A public file that describes the agent network | [agent-manifest.json](https://which-first.pages.dev/agent-manifest.json) and its networks: [our page's assistant](https://which-first.pages.dev/which_first_page.network.json) with three agents, and [the loop-finder for other sites](https://which-first.pages.dev/which_first.network.json). Each partner publishes its own | `conformance`, on all four sites |
+| A runtime that runs it in the browser | [`vendor/agentify-website/`](vendor/agentify-website/), the challenge's own runtime, unchanged. There is no server | `conformance`, `e2e` |
+| A way for people and agents to use it | Buttons and an assistant on every site. Other sites and their agents can [call the loop-finder](#use-this-from-your-own-site) | `e2e` |
+| Settings for AI models and keys | **⚙ AI model settings** on every site: Otari, other providers, or your own server. The key goes only to the provider you choose | `e2e`, `conformance` |
+| Agents that act on the website | They read your checklist, try "what if" plans, update ticks, and add an office or try a rule on the validator page | `e2e` |
+| Work with other agentic websites | The hub's agent asks the bank's agent, on another origin. A fifth site, made for testing, calls the hub the same way | `e2e` |
+| Your consent first | No partner is contacted before you press a button or agree on a card. Every change an assistant proposes is shown to you first | `e2e`, `conformance` |
+| Private data stays private | Your checklist is saved in your browser only. A partner gets only the documents and question you approve, never your key. If you use the assistant, the AI provider you chose sees the chat | `e2e` |
+| Something useful, not just a demo of technology | The whole flow works with no AI and no key. Code works out every loop and order. The AI only explains and passes on what you ask | `npm test`, `e2e` |
+| A real problem | [Pennsylvania's loop](#this-happens-in-real-life), with official sources | |
+| Something for the community | [`requires.json`](#requiresjson): a format, a schema, a [validator page](https://which-first.pages.dev/validator.html), a command line tool and a loop-finder any site can call | `npm test`, `e2e` |
+
 ## Run it on your own computer
 
 You need [Node.js](https://nodejs.org/) 22 or newer. From this folder:
